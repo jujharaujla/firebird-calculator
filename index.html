@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-release>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="A graphing calculator powered by Firebird. Calculate and plot immediately or run your own compatible TI-Nspire firmware in your browser.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Firebird · TI-Nspire CX II Calculator</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/app-192.png">
+  <link rel="icon" href="./assets/firebird.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./handheld.css">
+  <link rel="stylesheet" href="./display.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="./" class="brand" aria-label="Firebird home"><img src="./assets/firebird.svg" alt="">Firebird</a>
+    <span class="divider"></span>
+    <button id="model" class="model quiet" data-action="firmware" aria-label="Select calculator or firmware">
+      <span id="model-label">TI-Nspire CX II</span><i data-icon="down"></i>
+    </button>
+    <div class="account-tools">
+      <button type="button" id="save" class="quiet" data-action="save" title="Save calculator now" aria-label="Save calculator now">
+        <i id="save-icon" data-icon="saved"></i><span id="save-state" role="status">Starting…</span>
+      </button>
+      <span class="divider"></span>
+      <button class="quiet icon-button" data-action="shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><i data-icon="keyboard"></i></button>
+      <button id="profile" class="primary" data-action="profile"><i data-icon="user"></i><span>Sign in</span></button>
+    </div>
+  </header>
+
+  <main id="workspace">
+    <h1 class="sr-only">Firebird graphing calculator</h1>
+    <div class="stage">
+      <article class="device" aria-label="TI-Nspire CX II calculator">
+        <div class="face">
+          <div class="display-frame">
+            <div class="badge" aria-hidden="true">
+              <div>TI-<em>nspire</em> <b>CX II</b></div>
+              <small><img src="./assets/firebird.svg" alt=""> FIREBIRD</small>
+            </div>
+            <section id="screen" aria-label="Calculator screen" tabindex="0">
+              <div id="display"><div class="startup"><img src="./assets/firebird.svg" alt="">Starting Firebird…</div></div>
+              <canvas id="lcd" width="320" height="240" aria-label="Firebird firmware LCD" hidden></canvas>
+              <noscript>Enable JavaScript to start the calculator.</noscript>
+            </section>
+          </div>
+          <div class="key-panel" id="keypad" role="group" aria-label="Handheld keypad"></div>
+        </div>
+      </article>
+      <nav class="tool-rail" aria-label="Calculator tools">
+        <button data-action="expand" data-tip="Enlarge screen" aria-label="Enlarge screen"><i data-icon="expand"></i></button>
+        <button data-action="documents" data-tip="Documents" aria-label="Documents"><i data-icon="folder"></i></button>
+        <button data-action="capture" data-tip="Save screenshot" aria-label="Save screenshot"><i data-icon="camera"></i></button>
+        <span></span>
+        <button data-action="restart" data-tip="Restart" aria-label="Restart calculator"><i data-icon="restart"></i></button>
+        <button data-action="settings" data-tip="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+        <button id="power" data-action="power" data-tip="Power off" aria-label="Power off"><i data-icon="power"></i></button>
+      </nav>
+    </div>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+  </main>
+
+  <footer>
+    <div class="run-state"><span class="led"></span><button class="quiet" data-action="firmware" id="mode">Built-in calculator</button></div>
+    <button class="quiet help" data-action="help"><i data-icon="help"></i>Help</button>
+    <nav aria-label="Site information">
+      <a href="./terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+      <a href="./privacy.html" target="_blank" rel="noopener">Privacy</a>
+      <a href="./licenses.html" target="_blank" rel="noopener">Source &amp; licenses</a>
+    </nav>
+  </footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="close-dialog" class="quiet icon-button" aria-label="Close"><i data-icon="close"></i></button></div>
+    <div id="dialog-body"></div>
+    <div class="form-error" role="alert" hidden></div>
+  </dialog>
+  <input id="document" type="file" accept=".tns" hidden>
+  <input id="backup" type="file" accept=".json,.fbbackup" hidden>
+</body>
+</html>

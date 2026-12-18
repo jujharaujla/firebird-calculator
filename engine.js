@@ -1,0 +1,104 @@
+// Firebird browser adapter. The same API is exercised by the Node boot tests.
+import createFirebird from './runtime/firebird.js';
+
+export const MiB = 1024 * 1024;
+const errors = [
+  '', 'Check the expression.', 'Check the parentheses.', 'Unknown function.',
+  'Variable has no value.', 'Outside the real domain.', 'Expression too long.',
+  'Cannot divide by zero.', 'Result out of range.',
+];
+
+export function validatePair(boot, flash) {
+  if (!boot || !flash) throw Error('Select both a Boot1 ROM and a prepared flash image.');
+  if (!boot.size || boot.size > 512 * 1024) throw Error('Boot1 must be a nonempty ROM up to 512 KiB.');
+  if (![33 * MiB, 132 * MiB].includes(flash.size)) {
+    throw Error('Choose a prepared 33 or 132 MiB Firebird flash image. An OS update alone cannot boot.');
+  }
+}
+
+function validateContents(rom, flash) {
+  validatePair({size:rom.byteLength}, {size:flash.byteLength});
+  const bytes = new Uint8Array(rom.buffer ?? rom, rom.byteOffset ?? 0, rom.byteLength);
+  if (bytes.every(b=>b===0) || bytes.every(b=>b===255)) throw Error('This Boot1 ROM is empty.');
+  const nand = new Uint8Array(flash.buffer ?? flash, flash.byteOffset ?? 0, flash.byteLength);
+  if (nand[0] === 0 || nand[0] === 255) {
+    // Old CAS+ machines can have a blank manufacturer page. Only reject
+    // completely blank images, not blank individual blocks.
+    const probe = new DataView(nand.buffer,nand.byteOffset,nand.byteLength);
+    const fill = nand[0] ? 0xffffffff : 0;
+    let i = 0;
+    for (;i<nand.length && probe.getUint32(i) === fill;i+=4) {}
+    if (i === nand.length) throw Error('The flash image is empty. Choose a prepared Firebird flash.');
+  }
+}
+
+export function validateDocument(file) {
+  if (!/^[^/\\:\u0000-\u001f\u007f]+\.tns$/i.test(file.name) ||
+      new TextEncoder().encode(file.name).length > 220 || !file.size || file.size > 32 * MiB) {
+    throw Error('Choose a nonempty .tns file up to 32 MiB with a shorter, simple filename.');
+  }
+}
+
+export function normalizeExpression(raw) {
+  const expr = raw.trim().toLowerCase().replaceAll('π', 'pi').replaceAll('²', '^2')
+    .replaceAll('√', 'sqrt').replaceAll('×', '*').replaceAll('·', '*')
+    .replaceAll('÷', '/').replaceAll('−', '-').replaceAll('**', '^');
+  if (!expr || expr.length > 255 || !/^[a-z0-9+\-*/^().,%! \t]+$/.test(expr)) {
+    throw Error(expr.length > 255 ? errors[6] : errors[1]);
+  }
+  return expr;
+}
+
+export async function boot({ rom, flash, snapshot } = {}) {
+  if (flash) {
+    if (!rom) throw Error('A Boot1 ROM is required with a flash image.');
+    validateContents(rom,flash);
+  }
+  if (!rom) {
+    const response = await fetch(new URL('./runtime/calculator.bin', import.meta.url));
+    if (!response.ok) throw Error('Could not download the calculator ROM. Reload to retry.');
+    rom = new Uint8Array(await response.arrayBuffer());
+  }
+  const f = await createFirebird({ printErr: () => {} });
+  f.FS.writeFile('/boot', new Uint8Array(rom), { canOwn: true });
+  if (flash) f.FS.writeFile('/flash', new Uint8Array(flash), { canOwn: true });
+  if (snapshot) f.FS.writeFile('/session', new Uint8Array(snapshot), { canOwn: true });
+  const product = f._fb_boot(flash ? 0 : 1, snapshot ? 1 : 0);
+  if (!product) throw Error(snapshot ? 'Saved session is incompatible. Try a cold boot.' :
+    'Firebird could not boot. Check that the ROM and prepared flash match.');
+  const family = product >> 4;
+  if (!((family >= 12 && family <= 18) || (family >= 28 && family <= 30))) {
+    throw Error('Unrecognized calculator model in the flash image.');
+  }
+  if (snapshot) f.FS.unlink('/session');
+  if (flash) return { f, product };
+
+  const offset = f._fb_mailbox();
+  const memory = new DataView(f.HEAPU8.buffer, offset, 512 + 640 * 8);
+  if (!offset || f._fb_run(1500) !== 1 || memory.getUint32(0, true) !== 0x46424332) {
+    throw Error('The built-in ARM firmware did not finish booting.');
+  }
+  function calculate(raw, { degrees = false, ans = 0, vars = {}, start = 0, step = 0,
+                            count = 1, plot = false } = {}) {
+    const expr = normalizeExpression(raw);
+    if (!Number.isInteger(count) || count < 1 || count > 640) throw Error('Invalid sample count.');
+    memory.setUint32(8, count, true);
+    memory.setUint32(12, +degrees, true);
+    memory.setFloat64(16, start, true);
+    memory.setFloat64(24, step, true);
+    memory.setFloat64(32, ans, true);
+    for (let i = 0; i < 26; ++i) {
+      memory.setFloat64(40 + i * 8, vars[String.fromCharCode(97 + i)] ?? NaN, true);
+    }
+    f.HEAPU8.set(new TextEncoder().encode(expr + '\0'), offset + 248);
+    memory.setUint32(504, +plot, true);
+    const serial = memory.getUint32(508, true);
+    if (!f._fb_wake() || f._fb_run(3000) !== 1 || memory.getUint32(508, true) === serial) {
+      throw Error('Calculation timed out. Restart the calculator and try a simpler expression.');
+    }
+    const error = memory.getUint32(4, true);
+    if (error) throw Error(errors[error] ?? errors[1]);
+    return Array.from({length: count}, (_, i) => memory.getFloat64(512 + 8 * i, true));
+  }
+  return { f, product, calculate };
+}

@@ -1,0 +1,26 @@
+.information { background: white; }
+.information .topbar { justify-content: space-between; }
+.back { font-size: 13px; font-weight: 560; }
+.information main {
+  width: min(700px, 100% - 44px);
+  margin: 0 auto;
+  padding: clamp(42px,7vw,88px) 0;
+  line-height: 1.72;
+  color: #33455c;
+  font-size: 16px;
+  flex: 1;
+}
+.information h1,.information h2 { color: var(--ink); line-height: 1.16; font-weight: 670; }
+.information h1 { font-size: clamp(31px,5vw,48px); letter-spacing:-.047em; }
+.information h2 { font-size: 22px; letter-spacing: -.035em; margin: 36px 0 12px; }
+.information p { margin: 0 0 14px; }
+.information .date { color: var(--muted); font-size: 13px; margin: 12px 0 30px; }
+.information .intro { font-weight: 480; font-size: 18px; color: #263954; }
+.information li { margin: 8px 0; }
+.information ul { padding-left: 22px; }
+.information code { font-size: .9em; background: var(--subtle); border-radius: 5px; padding: 3px 5px; }
+.information main a:not(.source) { text-decoration: underline; text-underline-offset: .15em; }
+.information .source { display: inline-block; margin: 8px 0; }
+.information footer { justify-content: center; padding-block: 18px; }
+.information footer nav { flex-wrap: wrap; }
+

@@ -1,0 +1,95 @@
+import { $, showError } from './ui.js';
+import { mountKeypad } from './keypad.js';
+
+let sound;
+function clickSound() {
+  try {
+    sound ??= new AudioContext();
+    const osc = sound.createOscillator();
+    const volume = sound.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(640,sound.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(220,sound.currentTime + .025);
+    volume.gain.setValueAtTime(.055,sound.currentTime);
+    volume.gain.exponentialRampToValueAtTime(.0001,sound.currentTime + .032);
+    osc.connect(volume).connect(sound.destination);
+    osc.start();
+    osc.stop(sound.currentTime + .04);
+  } catch { /* Audio feedback is optional. */ }
+}
+
+export function connectInput(emu) {
+  const latch = {Control:false,Shift:false};
+  let pending = [];
+  function setModifier(k, value) {
+    latch[k] = value;
+    pad.latch(k,value);
+    if (emu.personal) emu.machine?.send('key',{id:k==='Control'?86:85,down:value});
+  }
+  function clear() {
+    for (const key of Object.keys(latch)) if (latch[key]) setModifier(key,false);
+    pending.forEach(clearTimeout);
+    pending = [];
+  }
+  const pad = mountKeypad({
+    personal: () => emu.personal && emu.on,
+    move(x,y,contact,down) {
+      if (emu.on && emu.personal) emu.machine.send('touch',{x,y,contact,down});
+    },
+    press(k,id,event) {
+      if (!emu.on) {
+        if (k === 'Home') emu.action('power');
+        return;
+      }
+      if (emu.busy) return;
+      if (emu.work.settings.sound) clickSound();
+      if (k === 'Control' || k === 'Shift') {
+        if (event.type !== 'keydown') setModifier(k,!latch[k]);
+        else if (emu.personal) emu.machine.send('key',{id,down:true});
+        return;
+      }
+      if (emu.personal) {
+        if (id !== undefined) emu.machine.send('key',{id,down:true});
+        if (latch.Control || latch.Shift) pending.push(setTimeout(clear,140));
+      } else {
+        emu.calc.key(k,latch.Control || event.ctrlKey,latch.Shift || event.shiftKey);
+        clear();
+      }
+    },
+    release(k,id) {
+      if (emu.personal && emu.on && id !== undefined && !latch[k]) emu.machine.send('key',{id,down:false});
+    },
+  });
+  $('display').addEventListener('click',event=>{
+    if (!emu.personal && emu.on && !emu.busy && !event.target.closest('[data-action]')) {
+      emu.calc.click(event);
+    }
+  });
+  document.addEventListener('paste',event=>{
+    if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea')) return;
+    const raw = event.clipboardData.getData('text').trim();
+    if (raw) {
+      event.preventDefault();
+      emu.calc.enqueue(()=>emu.calc.insert(raw));
+    }
+  });
+  document.addEventListener('keydown',event=>{
+    if ($('dialog').open) return;
+    if (event.metaKey && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      emu.action('save');
+    }
+    if (event.target.id === 'notes' && event.key === 'Escape') {
+      event.preventDefault();
+      emu.calc.show('home');
+    }
+    if (event.key === 'Escape' && !emu.on && document.body.classList.contains('wide')) emu.action('expand');
+  });
+  window.addEventListener('blur',clear);
+  document.addEventListener('visibilitychange',()=>{
+    if (!emu.on) return;
+    if (emu.personal) emu.machine.send('visibility',!document.hidden);
+    if (document.hidden && !emu.busy && !emu.importing) emu.save().catch(showError);
+  });
+  return () => { clear(); pad.clear(); };
+}

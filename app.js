@@ -1,0 +1,194 @@
+import { $, layout, close, insertIcons, notice, showError } from './ui.js';
+import { Storage, cookie } from './storage.js';
+import { Emulator, saveStatus } from './emulator.js';
+import { Panels, confirm } from './panels.js';
+import { connectInput } from './input.js';
+import { capture } from './capture.js';
+
+insertIcons();
+const storage = new Storage();
+const emu = new Emulator(storage, action);
+const panels = new Panels(emu);
+const release = connectInput(emu);
+let brightness = 100;
+let initialized = false;
+
+async function activate(mode) {
+  release();
+  if (mode === 'builtin' && emu.on && !emu.personal) return close();
+  if (mode === 'saved' && emu.on && emu.personal) return close();
+  saveStatus('Starting…');
+  await emu.start(mode);
+  close();
+}
+
+async function run(cmd) {
+  if (!initialized && !['help','shortcuts','reload','cancel','builtin'].includes(cmd)) return;
+  if ($('dialog').querySelector('[aria-busy="true"]')) return;
+  if (cmd === 'cancel') { close(); return; }
+  if (emu.busy) return;
+  if (emu.importing && !['cancel-import','help','shortcuts'].includes(cmd)) throw Error('Finish or cancel the transfer first.');
+  if (cmd.startsWith('open:')) {
+    const index = +cmd.slice(5);
+    close();
+    emu.calc.show(emu.work.documents[index].last,index);
+    return;
+  }
+  if (cmd.startsWith('delete:')) return panels.deleteDocument(+cmd.slice(7));
+  switch (cmd) {
+    case 'reload': location.reload(); return;
+    case 'shortcuts': return panels.shortcuts();
+    case 'help': return panels.help();
+    case 'profile': return panels.profile();
+    case 'create': return panels.profile(true);
+    case 'signout':
+      await emu.save();
+      await storage.signOut();
+      await emu.loadProfile();
+      close();
+      notice('Signed out. Guest workspace reopened.');
+      break;
+    case 'storage': return panels.storagePanel();
+    case 'erase': return panels.erase();
+    case 'export': return panels.export();
+    case 'restore': return $('backup').click();
+    case 'persist': {
+      const granted = await navigator.storage?.persist?.();
+      if (!granted) throw Error('The browser did not grant persistent storage. Export a backup to keep your work.');
+      close();
+      notice('Persistent storage granted. Clearing site data still deletes your work.');
+      break;
+    }
+    case 'forget':
+      await storage.forget();
+      cookie.remove('view');
+      layout(false);
+      close();
+      notice('Preferences cleared. Your saved work stays in this browser.');
+      break;
+    case 'settings': return panels.settings();
+    case 'analysis': return panels.analysis();
+    case 'save':
+      if (!storage.available) return panels.storagePanel();
+      await emu.save();
+      notice('Calculator saved in this browser.');
+      break;
+    case 'capture':
+      if (!emu.on) throw Error('Turn on the calculator first.');
+      return capture(emu.personal);
+    case 'expand': {
+      const wide = !document.body.classList.contains('wide');
+      layout(wide);
+      if (wide) cookie.set('view','large',180);
+      else cookie.remove('view');
+      break;
+    }
+    case 'brighter': case 'dimmer':
+      brightness = Math.max(40,Math.min(120,brightness + (cmd === 'brighter'?10:-10)));
+      $('screen').style.filter = `brightness(${brightness}%)`;
+      break;
+    case 'power':
+      release();
+      await emu.power();
+      break;
+    case 'restart':
+      return confirm('Restart calculator?',emu.personal ?
+        'Save flash and start your personal firmware from power-on. Unsaved RAM will be discarded.' :
+        'Reboot the built-in ARM calculator and return to Home. Your calculations and documents will stay saved.',
+        'Restart',async()=>{
+          if (!emu.personal) emu.calc.show('home');
+          await emu.start(emu.personal && emu.kit ? 'cold':'builtin');
+        });
+    case 'builtin': return activate('builtin');
+    case 'cold': return activate('cold');
+    case 'resume': return activate('saved');
+    case 'setup': return panels.setup();
+    case 'legacy': return panels.migrate();
+    case 'remove-kit': return panels.removeKit();
+    case 'flash-export': return panels.flashExport();
+    case 'firmware': return panels.firmware();
+    case 'documents': case 'browse': case 'recent':
+      if (!emu.on) return panels.firmware();
+      return panels.documents(cmd === 'recent');
+    case 'new': case 'copy': case 'rename': return panels.editDocument(cmd);
+    case 'clear-history': return panels.clearHistory();
+    case 'import': return $('document').click();
+    case 'cancel-import':
+      emu.machine?.send('cancel');
+      close();
+      break;
+  }
+}
+
+async function action(cmd) {
+  try { await run(cmd); }
+  catch (error) { showError(error); }
+}
+
+document.addEventListener('click',event=>{
+  const button = event.target.closest('[data-action]');
+  if (!button || button.disabled) return;
+  if (event.detail > 0) button.blur();
+  action(button.dataset.action);
+});
+$('close-dialog').onclick = () => {
+  if (emu.importing) return action('cancel-import');
+  if ($('dialog').querySelector('[aria-busy="true"]') || emu.busy) return;
+  close();
+};
+$('dialog').addEventListener('cancel',event => {
+  event.preventDefault();
+  $('close-dialog').click();
+});
+$('dialog').addEventListener('click',event => {
+  if (event.target !== $('dialog')) return;
+  const bounds = $('dialog').getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) $('close-dialog').click();
+});
+
+async function start() {
+  try {
+    layout(cookie.get('view') === 'large');
+    await storage.init();
+  } catch (error) {
+    storage.close();
+    notice(error.message?.startsWith('Another tab') ? error.message :
+      'Local storage unavailable. This session is temporary. Export your work before leaving.',true);
+  }
+  try {
+    try { await emu.loadProfile(); }
+    catch (error) {
+      if (!storage.signedIn) throw error;
+      // A damaged remembered session must not lock its owner out of Guest.
+      await storage.signOut();
+      await emu.loadProfile();
+      notice('Could not restore the signed-in profile. Opened Guest without replacing your work.',true);
+    }
+  } catch {
+    // Never overwrite a damaged or inaccessible profile with an empty workspace.
+    storage.close();
+    await emu.loadProfile();
+    notice('Saved calculator unavailable. Running in a temporary session.',true);
+  }
+  initialized = true;
+  setInterval(()=>{
+    if (emu.on && emu.personal && !emu.busy && !emu.importing && !document.hidden) {
+      emu.saveFirmware().catch(showError);
+    }
+  },12000);
+}
+
+window.addEventListener('pagehide',()=>{ release(); });
+window.addEventListener('pageshow',event=>{ if (event.persisted) location.reload(); });
+start().catch(error => {
+  initialized = true;
+  emu.fault(error.message);
+  saveStatus('Offline',true);
+});
+
+if ('serviceWorker' in navigator && document.documentElement.hasAttribute('data-release')) {
+  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{
+    notice('Offline mode is unavailable. The calculator still works while online.');
+  });
+}

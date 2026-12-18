@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Privacy &amp; cookies · Firebird Calculator</title>
+  <link rel="icon" href="./assets/firebird.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./information.css">
+</head>
+<body class="information">
+  <header class="topbar">
+    <a class="brand" href="./"><img src="./assets/firebird.svg" alt="">Firebird</a>
+    <a href="./" class="back">← Back to calculator</a>
+  </header>
+  <main>
+    <h1>Privacy &amp; cookies</h1>
+    <p class="date">Effective December 17, 2026</p>
+    <p class="intro">Your calculator runs on this device. The app does not send your calculations, profile name, passphrase, documents, ROM or flash images to a server. It has no advertising, tracking pixels or analytics SDK.</p>
+
+    <h2>What this browser stores</h2>
+    <p>The app uses IndexedDB, a database in this browser, for your workspace and settings. It saves drafts, recent answers, variables, functions, notes, named documents, the active screen and your preferred faceplate. Personal firmware mode may also store your selected ROM, emulated flash, session snapshot and imported documents.</p>
+    <p>Guest work is stored without a passphrase. Optional local profiles keep the profile name, a random salt, an encrypted verification record and the terms version in this browser. The app uses a key derived from your passphrase to encrypt that profile’s workspace and personal firmware. Profile names are visible in browser storage. The app does not save the passphrase itself.</p>
+    <p>Use a nickname and a passphrase you do not use elsewhere. This local protection cannot protect you from a compromised device, malicious browser extensions or scripts with access to a signed-in session. Other sites sharing the same web origin can have access to browser storage. Avoid entering sensitive information or using a public computer.</p>
+
+    <h2>Optional cookies</h2>
+    <ul>
+      <li><code>fb_resume</code> lasts up to 30 days if you choose “Remember me”. It is a yes-or-no preference. The browser also keeps a local decryption key and profile reference in IndexedDB so it can reopen that profile. Anyone using this browser can then view the saved work. Signing out removes the remembered session.</li>
+      <li><code>fb_view</code> lasts up to 180 days if you choose the enlarged layout. Returning to handheld view removes it.</li>
+    </ul>
+    <p>These first-party preferences are scoped to the site path. Browsers may include them when requesting files from the host. They contain no profile name, passphrase, calculator files or unique tracking ID. You can use the default layout and guest calculator without choosing either preference.</p>
+
+    <h2>Hosting and offline use</h2>
+    <p>The public site uses GitHub Pages. Loading or updating the app makes ordinary web requests, which expose network information to the host. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub says it logs visitors’ IP addresses</a> for security. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a> for GitHub’s practices and rights requests.</p>
+    <p>A service worker can cache static application files for offline use. It does not cache your personal files. Fonts and icons are served with the app. External links, including GitHub issues, are subject to their own privacy practices.</p>
+
+    <h2>Control and deletion</h2>
+    <p>Open <strong>Settings → Storage &amp; backups</strong> to export or restore the built-in workspace, export a saved flash, clear preferences, or remove the current guest data or signed-in profile. Use the model menu to remove personal firmware separately. Exports and screenshots are unencrypted files on your device. Delete them separately when you no longer need them.</p>
+    <p>Local saves persist until deleted or removed by the browser. To remove all profiles, cookies, cached files and older Firebird storage, clear site data for this origin in your browser. This can also clear other sites on the same origin. Back up important work first. Private windows may clear everything on close.</p>
+    <p>For questions, use the <a href="https://github.com/jujharaujla/firebird-calculator/issues">project issue tracker</a>. It is public. Please do not include private materials, personal information or credentials. We will date any updates to this notice here.</p>
+  </main>
+  <footer>
+    <nav aria-label="Site information">
+      <a href="./">Calculator</a>
+      <a href="./terms.html">Terms &amp; Conditions</a>
+      <a href="./privacy.html">Privacy</a>
+      <a href="./licenses.html">Source &amp; licenses</a>
+    </nav>
+  </footer>
+</body>
+</html>

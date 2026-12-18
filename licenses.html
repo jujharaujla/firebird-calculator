@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Source &amp; licenses · Firebird Calculator</title>
+  <link rel="icon" href="./assets/firebird.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./information.css">
+</head>
+<body class="information">
+  <header class="topbar">
+    <a class="brand" href="./"><img src="./assets/firebird.svg" alt="">Firebird</a>
+    <a href="./" class="back">← Back to calculator</a>
+  </header>
+  <main>
+    <h1>Source &amp; licenses</h1>
+    <p class="date">Effective December 17, 2026</p>
+    <p class="intro">Firebird Calculator runs a modified version of the open-source Firebird emulator and an original ARM calculator program. The browser interface draws the controls and the built-in application screens. Personal firmware uses Firebird’s emulated LCD.</p>
+    <p><a class="primary source" href="./firebird-source.tar.gz" download>Download corresponding source</a></p>
+    <p>The archive contains the browser code, ARM firmware, modified Firebird core, build scripts, test code and notices for this release. See its README for build instructions. It contains no Texas Instruments firmware.</p>
+
+    <h2>Firebird and this browser version</h2>
+    <p>Firebird, originally created by Goplat and maintained by <a href="https://github.com/nspire-emus/firebird">the Firebird contributors</a>, is distributed under the <a href="./licenses/gpl-3.0.txt">GNU General Public License version 3</a>. This build derives from <a href="https://github.com/MumflrFumperdink/firebird-updated-fork/commit/149a4e81303fd1776509e241f747d5359bf201ed">fork revision 149a4e81303f</a>. The web port, modified core and new calculator firmware are also available under GPLv3. This free software comes without warranty, to the extent permitted by law. You may redistribute or modify it under the license.</p>
+    <p>Changes in December 2026 include the WebAssembly worker, ROM-only boot path, screen and input bridge, session storage, built-in calculator firmware and browser interface. This release uses the Firebird core without Qt. All trademarks remain the property of their owners.</p>
+
+    <h2>Included components and notices</h2>
+    <ul>
+      <li><a href="./licenses/emscripten.txt">Emscripten</a>, <a href="./licenses/musl.txt">musl</a>, <a href="./licenses/llvm.txt">LLVM libc++</a> and <a href="./licenses/llvm-abi.txt">libc++abi</a></li>
+      <li><a href="./licenses/zlib.txt">zlib</a> and <a href="./licenses/gif-h.txt">gif-h</a></li>
+      <li><a href="./licenses/newlib.txt">Newlib</a>, <a href="./licenses/libgloss.txt">libgloss</a> and the <a href="./licenses/gcc-runtime.txt">GCC runtime library exception</a></li>
+      <li><a href="./licenses/inter.txt">Inter</a>, copyright The Inter Project Authors, SIL Open Font License 1.1</li>
+    </ul>
+    <p>For questions about the source, use the <a href="https://github.com/jujharaujla/firebird-calculator/issues">public project tracker</a>.</p>
+  </main>
+  <footer>
+    <nav aria-label="Site information">
+      <a href="./">Calculator</a>
+      <a href="./terms.html">Terms &amp; Conditions</a>
+      <a href="./privacy.html">Privacy</a>
+      <a href="./licenses.html">Source &amp; licenses</a>
+    </nav>
+  </footer>
+</body>
+</html>
