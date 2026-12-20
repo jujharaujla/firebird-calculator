@@ -2,6 +2,7 @@
 const bytes = new TextEncoder();
 const text = new TextDecoder();
 const random = n => crypto.getRandomValues(new Uint8Array(n));
+const fileMode=location.protocol==='file:';
 const cookiePath = new URL('.', location.href).pathname;
 const day = 86400;
 const guest = { id: 'guest', name: 'Guest' };
@@ -12,11 +13,21 @@ const rounds = 600000;
 export const cookie = {
   get(key) {
     try {
+      if (fileMode) {
+        const pref=JSON.parse(localStorage.getItem('firebird:'+key));
+        if (pref?.expiry>Date.now()) return pref.value;
+        return;
+      }
       return document.cookie.split(/;\s*/).find(row => row.startsWith('fb_' + key + '='))?.split('=')[1];
     } catch { return undefined; }
   },
   set(key, value, days = 30) {
     try {
+      if (fileMode) {
+        if (days) localStorage.setItem('firebird:'+key,JSON.stringify({value,expiry:Date.now()+days*day*1000}));
+        else localStorage.removeItem('firebird:'+key);
+        return this.get(key)===(days?value:undefined);
+      }
       document.cookie = 'fb_' + key + '=' + value + '; Path=' + cookiePath +
         '; Max-Age=' + days * day + '; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : '');
       return this.get(key) === (days ? value : undefined);
@@ -32,9 +43,13 @@ async function derive(password, salt) {
     {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
 }
 
+// Large binary fields are stored as bounded records in a single IndexedDB
+// transaction. This also works in ephemeral WebKit stores without Blob support.
+const chunkSize = 8 * 1024 * 1024;
+const chunkKeys = name => IDBKeyRange.bound([name,0],[name,255]);
 async function pack(key, name, value) {
   const raw = value instanceof ArrayBuffer;
-  if (!key) return { raw, data: value };
+  if (!key) return { raw, data:value };
   const iv = random(12);
   const data = await crypto.subtle.encrypt({name: 'AES-GCM', iv, additionalData: bytes.encode(name)},
     key, raw ? value : bytes.encode(JSON.stringify(value)));
@@ -42,10 +57,11 @@ async function pack(key, name, value) {
 }
 async function unpack(key, name, record) {
   if (!record) return null;
-  if (!key && !record.iv) return record.data;
+  const data=record.data;
+  if (!key && !record.iv) return data;
   if (!record.iv || !key) throw Error('Incompatible saved profile.');
   const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: record.iv,
-    additionalData: bytes.encode(name)}, key, record.data);
+    additionalData: bytes.encode(name)}, key, data);
   return record.raw ? plain : JSON.parse(text.decode(plain));
 }
 
@@ -71,13 +87,17 @@ export class Storage {
 
   async init() {
     if (navigator.locks) {
-      const locked = await new Promise((resolve, reject) => {
+      const acquire = () => new Promise((resolve, reject) => {
         navigator.locks.request('firebird-web-v2', {ifAvailable: true}, lock => {
           resolve(!!lock);
           if (lock) return new Promise(release => { this.#release = release; });
         }).catch(reject);
       });
-      if (!locked) throw Error('Another tab has your saves open. This tab is temporary.');
+      if (!await acquire()) {
+        // A document being reloaded may still be releasing its Web Lock.
+        await new Promise(resolve=>setTimeout(resolve,150));
+        if (!await acquire()) throw Error('Another tab has your saves open. This tab is temporary.');
+      }
     }
     this.#db = await open();
     this.#db.onversionchange = () => this.close();
@@ -106,8 +126,28 @@ export class Storage {
 
   #read(id) {
     return new Promise((resolve, reject) => {
-      const req = this.#db.transaction('files').objectStore('files').get(id);
-      req.onsuccess = () => resolve(req.result);
+      const store=this.#db.transaction('files').objectStore('files');
+      const req = store.get(id);
+      req.onsuccess = () => {
+        const record=req.result;
+        if (!record?.chunks) return resolve(record);
+        const {chunks,length}=record;
+        const invalid=()=>reject(Error('Incomplete local save.'));
+        if (!Number.isInteger(length) || length<1 || length>256*1024*1024 ||
+            chunks!==Math.ceil(length/chunkSize)) return invalid();
+        const result=new Uint8Array(length);
+        let remaining=chunks;
+        for (let i=0;i<chunks;i++) {
+          const part=store.get([id,i]);
+          part.onerror=()=>reject(part.error);
+          part.onsuccess=()=>{
+            const start=i*chunkSize;
+            if (!(part.result instanceof ArrayBuffer) || part.result.byteLength!==Math.min(chunkSize,length-start)) return invalid();
+            result.set(new Uint8Array(part.result),start);
+            if (!--remaining) resolve({...record,data:result.buffer});
+          };
+        }
+      };
       req.onerror = () => reject(req.error);
     });
   }
@@ -122,11 +162,19 @@ export class Storage {
       tx.onabort = () => reject(tx.error ?? Error('Local save interrupted.'));
       try {
         for (const [name, value] of changes) {
+          // Replace chunks and their metadata atomically, including on
+          // rollback, a smaller subsequent snapshot, and profile deletion.
+          if (value===null || /:(flash|recovery|snapshot|workspace)$/.test(name)) store.delete(chunkKeys(name));
           if (value === null) store.delete(name);
-          else store.put(value, name);
+          else if (value.data instanceof ArrayBuffer && value.data.byteLength>chunkSize) {
+            const {data,...meta}=value;
+            const length=data.byteLength, chunks=Math.ceil(length/chunkSize);
+            store.put({...meta,chunks,length},name);
+            for (let i=0;i<chunks;i++) store.put(data.slice(i*chunkSize,(i+1)*chunkSize),[name,i]);
+          } else store.put(value, name);
         }
       } catch (err) {
-        tx.abort();
+        try { tx.abort(); } catch { /* Some storage failures already aborted it. */ }
         reject(err);
       }
     });
@@ -152,7 +200,7 @@ export class Storage {
     const key = await derive(password, salt);
     const changes = [];
     if (create) {
-      profile = { name, salt, check: await pack(key, id, id), terms: '2026-12-17' };
+      profile = { name, salt, check: await pack(key, id, id), terms: '2026-12-20' };
       changes.push(['profile:' + id, profile]);
       if (work) changes.push([id + ':workspace', await pack(key, id + ':workspace', work)]);
     } else {
@@ -208,7 +256,7 @@ export class Storage {
 
   async erase() {
     const { id } = this.profile;
-    const changes = ['workspace','kit','rom','flash','snapshot','mode'].map(file => [id + ':' + file, null]);
+    const changes = ['workspace','kit','rom','flash','snapshot','mode','recovery'].map(file => [id + ':' + file, null]);
     changes.push([rememberKey, null], ['profile:' + id, null]);
     await this.#commit(changes);
     cookie.remove('resume');

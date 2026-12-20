@@ -1,16 +1,25 @@
 import {icon} from './ui.js';
 
+// Each square is 34 pixels on a 320 × 240 display. The same symbols
+// appear beside applications in Insert and on a new page.
 const tiles = [
-  ['calculate','Calculator','#5f707f','<path d="M8 11h8m-4-4v8m8-4h8M8 21l7 7m0-7-7 7m12-3.5h8m-4-3.7v.1m0 7.2v.1"/>'],
-  ['graph','Graphs','#337ac4','<path d="M6 20h24M13 6v24" opacity=".82" stroke-width="1.4"/><path d="M5 28C13 26 17 6 23 9Q27 10 30 25"/>'],
-  ['geometry','Geometry','#3189bc','<path d="m6 26 15-19 9 21z"/><circle cx="21" cy="7" r="2" fill="white"/><path d="m11 20 5 2-3 5" stroke-width="1.4"/>'],
-  ['table','Lists & Spreadsheet','#218c87','<path d="M6 7h24v22H6zM6 14h24M6 21h24M14 7v22M22 7v22" stroke-width="1.6"/><path d="M6 7h8v7H6z" fill="white"/>'],
-  ['stats','Data & Statistics','#b44385','<path d="M6 6v23h24" stroke-width="1.6"/><path d="M11 24v-5m7 5V9m7 15V14" stroke-width="4"/>'],
-  ['notes','Notes','#d8892b','<path d="M8 6h15l5 5v19H8zM22 6v6h6M13 15h8m-8 5h11m-11 5h8" stroke-width="1.7"/>'],
-  ['science','Unit conversion','#5a993c','<path d="M13 6h10M15 6v9L7 27q-1 3 3 3h16q4 0 3-3l-8-12V6M12 21h12"/><circle cx="16" cy="25" r="1"/>']
+  ['calculate','Calculator','#85869c','<path d="m8 9 5 5m0-5-5 5m13 0h7M7 24h7m-3.5-3.5v7m10-3.5h8"/><circle cx="24.5" cy="9.5" r="1.3" stroke="none" fill="white"/><circle cx="24.5" cy="18" r="1.3" stroke="none" fill="white"/>'],
+  ['graph','Graphs','#5fb3e5','<path d="M4 17.5h28M17.5 5v26" stroke="#25415c" stroke-width=".9"/><path d="M11 8Q12 25 17.5 25T24 8"/>'],
+  ['geometry','Geometry','#2765b5','<path d="M6 28V7L30 28Z" stroke-linejoin="miter"/><path d="M6 23h5v5" stroke-width="1.4"/>'],
+  ['sheet','Lists & Spreadsheet','#00a69b','<path d="M6 6h24v24H6zM6 12h24M6 18h24M6 24h24M14 6v24M22 6v24" stroke-width="1.6"/>'],
+  ['stats','Data & Statistics','#c54c99','<path d="M9 29V17m9 12V6m9 23V10" stroke-width="4.5"/>'],
+  ['notes','Notes','#ffa83b','<path d="M8 7h20v22H8z"/><path d="M11 11h14M11 15h14M11 19h14M11 23h10" stroke-width="1.45"/>'],
+  ['data','Data Collection','#99c620','<path d="M13 8h10M14 8v7L9 26q-1 2 2 2h14q3 0 2-2l-5-11V8M14 18h8" stroke-width="1.8"/><path d="M15 21h6m-4.5 3h3" stroke-width="1.4"/>'],
+  ['widget','Widget','#745799','<path d="M6 6h24v24H6zM6 13h24M12 19h4v5h-4zM21 19h4v5h-4z"/>'],
+  ['program','Program Editor','#ee5961','<path d="M7 8h5v7H7zM17 8v7m5-7h5v7h-5zM9 21v7m6-7h5v7h-5zm11 0v7"/>'],
 ];
+export const actions = ['calculate','graph','new','browse','recent','current','settings-menu',...tiles.slice(0,7).map(([action])=>action)];
 
-export const actions = ['calculate','graph','new','browse','recent','current','settings',...tiles.map(([action])=>action)];
+export function appIcon(i) {
+  const [, ,color,shape]=tiles[i];
+  return `<svg class="app-icon" aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="2">
+    <rect width="36" height="36" rx="4.5" fill="${color}" stroke="none"/>${shape}</svg>`;
+}
 
 function option(index, shortcut, name, selected) {
   return `<button data-home="${index}" class="${selected === index ? 'highlight' : ''}"><b>${shortcut}</b> ${name}</button>`;
@@ -18,15 +27,15 @@ function option(index, shortcut, name, selected) {
 
 export function home(selected = 0) {
   return `<div class="desktop">
-    <div class="lcd-bar">${icon('home')}<span>Home</span><i class="battery"></i></div>
+    <div class="lcd-bar" aria-label="Home">${icon('home')}<i class="battery"></i></div>
     <div class="home-menu">
       <div><h2>Scratchpad</h2>${option(0,'A','Calculate',selected)}${option(1,'B','Graph',selected)}</div>
       <div><h2>Documents</h2>
         ${['New','Browse','Recent…','Current','Settings…'].map((label,i) => option(2+i,i+1,label,selected)).join('')}
       </div>
     </div>
-    <div class="app-strip">${tiles.map(([,title,color,shape],i) =>
-      `<button class="app-tile ${selected === i+7 ? 'highlight':''}" style="--tile:${color}" data-home="${i+7}" title="${title}" aria-label="${title}"><svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2">${shape}</svg></button>`).join('')}</div>
+    <div class="app-strip">${tiles.slice(0,7).map(([,title],i) =>
+      `<button class="app-tile ${selected === i+7 ? 'highlight':''}" data-home="${i+7}" title="${title}" aria-label="${title}">${appIcon(i)}</button>`).join('')}</div>
   </div>`;
 }
 

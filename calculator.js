@@ -1,12 +1,18 @@
-import { $, icon, escape, notice } from './ui.js';
-import { home, actions, navigate } from './home.js';
-import { pages, titles, shapes, conversions, toolResults, clamp, format, pretty, graphColors,
-         parseLine, mathOptions } from './workspace.js';
+import { $, icon, escape, notice, download } from './ui.js';
+import { home, actions, navigate, appIcon } from './home.js';
+import { pages, titles, shapes, conversions, toolResults, clamp, format, pretty, complete, graphColors,
+         parseLine, mathOptions, activeSheet, currentProblem } from './workspace.js';
+import { Documents } from './documents.js';
+import { mathHTML, moveField, insertTemplate, removeField, gallery, templates } from './math-layout.js';
+import { activityHTML, activityCommand } from './activities.js';
+import { GraphTools } from './graph-tools.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
+import { exactValue, numeric } from './rational.js';
+import { columns, rows, cellKey, columnData, evaluateSheet, toCSV } from './sheet.js';
 
 const choices = {
   trig: ['Trigonometry','sin(','cos(','tan(','asin(','acos(','atan(','sinh(','cosh(','tanh('],
-  template: ['Math templates','( ) / ( )','sqrt(','root(','abs(','nCr(','nPr(','log(','mod('],
+  template: ['Math templates',...templates.map(t=>t[0])],
   catalog: ['Catalog','abs(','acos(','asin(','atan(','atan2(','cbrt(','ceil(','cos(','cosh(','deg(','exp(',
     'floor(','gcd(','hypot(','int(','lcm(','ln(','log(','log2(','max(','min(','mod(','nCr(','nPr(',
     'rad(','root(','round(','sign(','sin(','sinh(','sqrt(','tan(','tanh('],
@@ -22,7 +28,42 @@ const vertical = k => k === 'ArrowUp' || k === 'ArrowDown';
 const delta = k => k === 'ArrowUp' || k === 'ArrowLeft' ? -1 : 1;
 const button = (code,label,title='') => `<button data-cmd="${code}" ${title ? `aria-label="${title}" title="${title}"` : ''}>${label}</button>`;
 
+const menuIcons={
+  doc:['save','context','folder','plus','template','restart','settings','user','lock'],
+  menu:['context','template','graph','book','scratch','folder','graph','settings','help'],
+  file:['plus','folder','save','save','context','restart','download','settings'],
+};
+function popupHTML(p,depth=0) {
+  if (p.kind==='template') return `<div class="lcd-popup" data-menu="template"><h3>${escape(templates[p.index][0])}</h3>${gallery(p.index)}</div>`;
+  const ancestor=p.parent?popupHTML(p.parent,depth+1):'';
+  const level=p.parent?p.parent.parent?2:1:0;
+  const heading=['doc','menu','var','catalog','type','sorter','trig'].includes(p.kind);
+  const body=p.rows.map(([label,cmd],i)=>{
+    const index=p.kind==='apps'?i:p.kind==='insert' && i>=2?i-2:-1;
+    const symbol=index>=0?appIcon(index):menuIcons[p.kind]?.[i]?icon(menuIcons[p.kind][i]):'';
+    const cmdKey=depth?'ancestor:'+depth+':'+i:'option:'+i;
+    const key=i<9?i+1:p.kind==='insert'?String.fromCharCode(56+i):'';
+    return `<button class="${p.index===i?'highlight':''}" data-cmd="${cmdKey}">
+      ${symbol?`<span class="menu-symbol">${symbol}</span>`:''}<small>${key}</small>${escape(label)}${cmd.startsWith('menu:')?'<i>▸</i>':''}</button>`;
+  }).join('');
+  return ancestor+`<div class="lcd-popup${depth?' behind':''}" data-menu="${p.kind}" data-level="${level}" aria-label="${escape(p.title)}">
+    ${heading?`<h3>${escape(p.title)}</h3>`:''}<div>${body}</div></div>`;
+}
+
+// Typeset the answer history without accepting markup from a document.
+export function historyMath(value) {
+  return mathHTML(value);
+}
+
+function answerHTML(row,digits) {
+  if (!row.exact) return format(row.v,digits);
+  const [num,den] = row.exact.split('/');
+  if (den==='1') return pretty(num);
+  return `<span class="ratio" aria-label="${num}/${den}"><span>${pretty(num)}</span><span class="sr-only">/</span><span>${den}</span></span>`;
+}
 export class Calculator {
+  documents = new Documents(this);
+  graphs = new GraphTools(this);
   selected = 0;
   cursor = 0;
   recall = -1;
@@ -31,6 +72,8 @@ export class Calculator {
   trace = null;
   marker = null;
   #plotCache = new Map();
+  #grid = {};
+  #undo = [];
   #queue = Promise.resolve();
   #disposed = false;
   constructor(work, {request, changed, action}) {
@@ -40,13 +83,18 @@ export class Calculator {
     this.action = action;
     this.cursor = this.input.length;
   }
-  get doc() { return this.work.documents[this.work.active]; }
+  get book() { return this.work.documents[this.work.active]; }
+  get doc() { return activeSheet(this.book); }
+  get scope() { return currentProblem(this.book) ?? this.doc; }
+  get settings() { return this.book.settings ?? this.work.settings; }
+  get editingText() { return this.page==='notes' || this.page==='program'; }
   dispose() { this.#disposed = true; }
   get page() { return this.work.screen; }
   get input() {
     const doc = this.doc;
     if (this.page === 'graph') return doc.graph.drafts[doc.graph.index];
     if (this.page === 'notes') return doc.notes;
+    if (this.page === 'program') return doc.program.source;
     if (this.page === 'calculate') return doc.input;
     return doc[this.page]?.input ?? '';
   }
@@ -54,19 +102,24 @@ export class Calculator {
     const doc = this.doc;
     if (this.page === 'graph') doc.graph.drafts[doc.graph.index] = value;
     else if (this.page === 'notes') doc.notes = value;
+    else if (this.page === 'program') doc.program.source = value;
     else if (this.page === 'calculate') doc.input = value;
-    else if (['geometry','science','stats'].includes(this.page)) doc[this.page].input = value;
+    else if (['geometry','science','stats','sheet','data'].includes(this.page)) doc[this.page].input = value;
   }
   touch() {
     if (this.#disposed) return;
-    this.doc.modified = Date.now();
-    this.changed();
+    this.book.modified = Date.now();
+    return this.changed();
   }
   show(page, index = this.work.active) {
     if (!pages.includes(page)) return this.action(page);
+    if (!this.work.documents[index]) return;
     this.work.active = index;
+    if (index) this.work.current=index;
+    this.#undo = [];
     this.work.screen = page;
-    if (page !== 'home') this.doc.last = page;
+    this.graphs.selection=null;
+    if (page !== 'home' && page !== 'sorter') this.doc.last = page;
     this.cursor = this.input.length;
     this.recall = -1;
     this.trace = null;
@@ -74,25 +127,58 @@ export class Calculator {
     this.popup = null;
     this.error = '';
     this.touch();
+    if (page==='blank') return this.openMenu('apps');
     this.render();
   }
   launch(i) {
     this.selected = i;
     const action = actions[i];
     if (i <= 1) return this.show(action, 0);
-    if (action === 'current') return this.show(this.doc.last);
-    if (pages.includes(action)) return this.show(action);
-    this.action(action);
+    if (action === 'current') return this.documents.command('current');
+    if (action==='new') return this.documents.create();
+    if (pages.includes(action)) return this.documents.homeApp(action);
+    // An action can leave Home underneath its panel. Paint the same selection
+    // the next Enter will use before control passes to that panel.
+    this.render();
+    return this.action(action);
+  }
+  checkpoint() {
+    if (!['calculate','graph','geometry','science','stats'].includes(this.page)) return;
+    this.#undo.push({text:this.input,cursor:this.cursor});
+    if (this.#undo.length>64) this.#undo.shift();
+  }
+  undo() {
+    const before = this.#undo.pop();
+    if (!before) return;
+    this.input = before.text;
+    this.cursor = before.cursor;
+    this.recall = -1;
+    this.touch();
+    this.render();
   }
   insert(text) {
-    if (this.page === 'home' || this.page === 'table') this.show(this.page === 'table' ? 'graph' : 'calculate');
+    if (this.page === 'home') this.show('calculate',0);
+    else if (this.page==='table') this.show('graph');
+    else if (this.page==='blank' || this.page==='sorter') return;
     this.trace = null;
     this.marker = null;
-    const notes = this.page === 'notes';
+    if (this.page==='graph' && !this.doc.graph.entry) {
+      if (text==='\b') this.graphs.edit(this.doc.graph.index);
+      else this.graphs.newFunction();
+      if (!this.doc.graph.entry) return;
+    }
+    const notes = this.editingText;
+    const sheet = this.page === 'sheet';
+    if (sheet && !this.doc.sheet.editing) {
+      this.doc.sheet.editing = true;
+      this.input = '';
+      this.cursor = 0;
+    }
     const start = notes ? $('notes')?.selectionStart ?? this.cursor : this.cursor;
     const end = notes ? $('notes')?.selectionEnd ?? start : start;
-    const limit = notes ? 12000 : 240;
+    const limit = notes ? 12000 : sheet ? 120 : 240;
     if (text !== '\b' && this.input.length + text.length - (end-start) > limit) return notice('Entry limit reached.',true);
+    this.checkpoint();
     if (text === '\b') {
       if (start === 0 && end === start) return;
       this.cursor = start === end ? start-1 : start;
@@ -107,25 +193,65 @@ export class Calculator {
     this.render();
   }
 
-  async evaluate() {
-    const doc = this.doc;
-    const q = doc.input.trim() || doc.history.at(-1)?.q;
-    if (!q) return;
-    const {expr,saveAs} = parseLine(q);
-    const [v] = await this.request(expr, mathOptions(doc,this.work.settings));
-    if (!Number.isFinite(v)) throw Error('Result out of range.');
-    if (saveAs) doc.vars[saveAs] = v;
-    doc.history.push({q,v});
-    if (doc.history.length > 120) doc.history.shift();
-    doc.input = '';
-    this.recall = -1;
-    this.cursor = 0;
+  updateField(result) {
+    const limit=this.page==='sheet'?120:240;
+    if (result.input.length>limit) {
+      this.render();
+      return notice('Entry limit reached.',true);
+    }
+    this.checkpoint();
+    this.input=result.input;
+    this.cursor=result.cursor;
+    this.error='';
+    this.recall=-1;
+    this.trace=null;
+    this.marker=null;
     this.touch();
     this.render();
   }
+  addTemplate(index) {
+    if (this.editingText) return this.insert(templates[index][1]);
+    if (this.page==='home') this.show('calculate',0);
+    if (this.page==='table') this.show('graph');
+    if (this.page==='sheet' && !this.doc.sheet.editing) {
+      this.doc.sheet.editing=true;
+      this.input='=';
+      this.cursor=1;
+    }
+    if (!['calculate','graph','sheet','data'].includes(this.page)) return this.render();
+    if (this.page==='graph' && !this.doc.graph.entry) this.graphs.newFunction();
+    this.updateField(insertTemplate(this.input,this.cursor,index));
+  }
+  async evaluate(approximate=false) {
+    const doc = this.doc;
+    const q = complete(doc.input.trim()) || doc.history.at(-1)?.q;
+    if (!q) return;
+    const {expr,saveAs} = parseLine(q);
+    const scope=this.scope, settings=this.settings;
+    const [approx] = await this.request(expr, mathOptions(doc,settings,scope));
+    const exact = (approximate || settings.mode==='approximate') ? null :
+      exactValue(expr,scope.ratios,doc.history.length ? doc.history.at(-1).exact ?? null:'0/1');
+    const v = exact ? numeric(exact) : approx;
+    if (!Number.isFinite(v)) throw Error('Result out of range.');
+    if (saveAs) {
+      scope.vars[saveAs] = v;
+      if (exact) scope.ratios[saveAs]=exact;
+      else delete scope.ratios[saveAs];
+    }
+    doc.history.push({q,v,...(exact ? {exact}:{})});
+    if (doc.history.length > 120) doc.history.shift();
+    this.#undo = [];
+    doc.input = '';
+    this.recall = -1;
+    this.cursor = 0;
+    // Publishing a result is a save boundary. Even a reload immediately
+    // after the answer appears must find it in the local workspace.
+    await this.touch();
+    this.render();
+  }
 
-  async plotData(graph, start, step, count, override) {
-    const options = {...mathOptions(this.doc,this.work.settings), plot:true,start,step,count};
+  async plotData(graph, start, step, count, override, sheet=this.doc) {
+    const options = {...mathOptions(sheet,this.settings,this.scope), plot:true,start,step,count};
     const functions = override ?? graph.functions;
     const samples = [];
     for (const expr of functions) {
@@ -133,7 +259,7 @@ export class Calculator {
       const key = JSON.stringify([expr,options]);
       if (!this.#plotCache.has(key)) {
         const result = await this.request(expr, options);
-        if (this.#plotCache.size >= 15) this.#plotCache.delete(this.#plotCache.keys().next().value);
+        if (this.#plotCache.size >= 205) this.#plotCache.delete(this.#plotCache.keys().next().value);
         this.#plotCache.set(key,result);
       }
       samples.push(this.#plotCache.get(key));
@@ -142,23 +268,26 @@ export class Calculator {
   }
   async acceptGraph() {
     const g = this.doc.graph;
-    const fn = g.drafts[g.index].replace(/^\s*(?:y|f[1-3]?\(x\))\s*=\s*/i,'').trim();
+    const fn = complete(g.drafts[g.index].replace(/^\s*(?:y|f\d{0,2}\(x\))\s*=\s*/i,'').trim());
     const next = [...g.functions];
     next[g.index] = fn;
     await this.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,next);
     g.functions = next;
     g.drafts[g.index] = fn;
+    g.entry=!g.functions.some(Boolean);
     this.cursor = fn.length;
     this.trace = null;
     this.marker = null;
-    this.touch();
+    await this.touch();
     this.render();
   }
   mark(result) {
     const g = this.doc.graph;
     this.trace = null;
     this.marker = result;
+    this.#undo = [];
     g.index = result.curve;
+    g.entry=false;
     this.cursor = this.input.length;
     if (Math.abs(result.x-g.cx) > g.width*.48) g.cx = clamp(result.x,-1e10,1e10);
     if (result.kind === 'area') g.width = clamp(Math.max(g.width,(result.to-result.from)*1.15),1e-5,1e9);
@@ -173,14 +302,21 @@ export class Calculator {
       g.index = g.functions.findIndex(Boolean);
       this.cursor = this.input.length;
     }
+    this.graphs.selection=null;
     if (cmd === 'next') {
-      g.index = (g.index + 1) % 3;
-      this.cursor = this.input.length;
-      this.trace = null;
+      this.#undo=[];
+      this.graphs.next();
     }
-    if (cmd === 'zoom-in') g.width = clamp(g.width/1.7,1e-5,1e9);
-    if (cmd === 'zoom-out') g.width = clamp(g.width*1.7,1e-5,1e9);
-    if (cmd === 'origin') Object.assign(g,{cx:0,cy:0,width:20});
+    if (cmd === 'zoom-in'||cmd==='zoom-out') {
+      const ratio=cmd==='zoom-in'?1/1.7:1.7;
+      g.width=clamp(g.width*ratio,1e-5,1e9);
+      if (g.height) g.height=clamp(g.height*ratio,1e-5,1e9);
+    }
+    if (cmd === 'origin') Object.assign(g,{cx:0,cy:0,width:20,height:0,stepX:0,stepY:0});
+    if (cmd==='trace'||cmd.startsWith('at:')) {
+      if (!g.functions.some(Boolean)) return this.graphs.command('edit');
+      g.entry=false;
+    }
     if (cmd === 'trace') this.trace = this.trace === null ? 160 : null;
     if (cmd === 'example') {
       g.drafts[g.index] = 'sin(x)';
@@ -204,22 +340,86 @@ export class Calculator {
     this.render();
   }
 
-  openMenu(kind) {
+  sheetValues() {
+    const {cells} = this.doc.sheet;
+    const options = mathOptions(this.doc,this.settings,this.scope);
+    const key = JSON.stringify([cells,options]);
+    if (key !== this.#grid.key) {
+      this.#grid = {key, values:evaluateSheet(this.request,{...cells},options)};
+    }
+    return this.#grid.values;
+  }
+  async sheetCommand(cmd) {
+    const s = this.doc.sheet;
+    const current = cellKey(s.row,s.col);
+    if (s.editing && cmd !== 'cancel-cell' && cmd !== 'edit-cell') {
+      const raw = s.input.trim();
+      if (raw) s.cells[current] = raw;
+      else delete s.cells[current];
+    }
+    s.editing = cmd === 'edit-cell';
+    if (cmd.startsWith('cell:')) {
+      const [,row,col] = cmd.split(':');
+      s.row = +row;
+      s.col = +col;
+    }
+    if (cmd === 'ArrowDown' || cmd === 'accept') s.row = Math.min(rows-1,s.row+1);
+    if (cmd === 'ArrowUp') s.row = Math.max(0,s.row-1);
+    if (cmd === 'Tab') {
+      s.col = (s.col+1)%columns.length;
+      if (!s.col) s.row = (s.row+1)%rows;
+    }
+    if (cmd === 'ArrowLeft') s.col = Math.max(0,s.col-1);
+    if (cmd === 'ArrowRight') s.col = Math.min(columns.length-1,s.col+1);
+    if (cmd === 'sheet-up' || cmd === 'sheet-down') {
+      s.row = clamp(s.row+(cmd === 'sheet-up'?-6:6),0,rows-1);
+    }
+    if (!s.editing) s.input = s.cells[cellKey(s.row,s.col)] ?? '';
+    this.cursor = s.input.length;
+    await this.touch();
+    this.render();
+    if (cmd === 'csv') download(toCSV(await this.sheetValues()),'Firebird-values.csv','text/csv');
+    if (cmd === 'column') {
+      const values = columnData(await this.sheetValues(),s.col);
+      if (!values.length) return notice('Enter numbers in this column first.',true);
+      const list = values.map(v=>Number(v.toPrecision(10))).join(',');
+      if (list.length>240) return notice('Too many digits for the statistics list.',true);
+      this.action('column:'+list);
+    }
+  }
+
+  openMenu(kind,parent=null) {
+    if (kind==='menu') kind=({blank:'apps',sorter:'sorter',home:'doc'})[this.page]??'menu';
+    const documentMenu=this.documents.menu(kind) ?? (this.page==='graph'?this.graphs.menu(kind):null);
     let rows, title;
-    if (kind === 'menu') {
+    if (documentMenu) ({rows,title}=documentMenu);
+    else if (kind === 'menu') {
       title = titles[pages.indexOf(this.page)];
-      rows = [['Calculate','calculate'], ['Graphs','graph'], ['Function table','table'],
-        ['Angle mode','angle'], ['Documents','browse'], ['Settings','settings']];
-      if (this.page === 'graph') rows.unshift(['Next function','next'],['Trace','trace'],['Analyze graph','analysis'],['Reset window','origin'],
-        ['Pan left','pan-left'], ['Pan right','pan-right'],['Pan up','pan-up'],['Pan down','pan-down']);
-      if (this.page === 'calculate') rows.push(['Clear history','clear-history']);
-    } else if (kind === 'doc') {
-      title = 'Documents';
-      rows = [['New document','new'],['Browse','browse'],['Save','save'],['Save a copy','copy'],
-        ['Rename','rename'],['Export workspace','export']];
+      const state=this.doc;
+      const menus={
+        calculate:[['Actions','menu:actions'],['Number','menu:number'],['Trigonometry','menu:trig'],['Math templates','menu:template'],
+          ['Variables','menu:var'],['Catalog','menu:catalog'],['Angle mode','angle'],['Unit conversion','book:add:science'],['Document Settings…','settings']],
+        table:[['Graphs','graph'],['Previous values','prev'],['More values','more'],['Halve step','step-down'],['Double step','step-up']],
+        geometry:[['Shapes','menu:type'],['Clear measurements','clear-entry'],['Document Settings…','settings']],
+        science:[['Conversion','menu:type'],['Clear value','clear-entry'],['Document Settings…','settings']],
+        sheet:[['Edit cell','edit-cell'],['Statistics for '+columns[state.sheet.col],'column'],['Export CSV','csv'],['Clear sheet…','clear-sheet']],
+        stats:[['Edit list','end-entry'],['Clear list','clear-entry'],['Document Settings…','settings']],
+        notes:[['Insert date','text:'+new Date().toLocaleDateString()],['Insert time','text:'+new Date().toLocaleTimeString()],
+          ['Export text','save-text'],['Clear note…','clear-text']],
+        data:[['Record value','activity:record'],['Analyze samples','activity:stats'],['Undo last sample','activity:pop'],['Export CSV','activity:csv'],['Unit conversion','book:add:science']],
+        program:[['Run','activity:run'],['Insert Disp','text:Disp '],['Store value','text::='],['Hide output','activity:hide'],['Export text','activity:text'],['Clear program…','clear-text']],
+      };
+      rows=menus[this.page];
+    } else if (kind==='actions') {
+      title='Actions';
+      rows=[['Clear history…','clear-history'],['Clear entry','clear-entry'],['Undo','undo'],['Approximate','approximate']];
+    } else if (kind==='number') {
+      title='Number';
+      rows=[['Absolute value','text:abs('],['Greatest common divisor','text:gcd('],['Least common multiple','text:lcm('],
+        ['Remainder','text:mod('],['Round','text:round('],['Integer part','text:int('],['Floor','text:floor('],['Ceiling','text:ceil(']];
     } else if (kind === 'var') {
       title = 'Variables';
-      rows = [['ans','text:ans'],...Object.entries(this.doc.vars).map(([k,v])=>[k+' = '+format(v,7),'text:'+k]),
+      rows = [['ans','text:ans'],...Object.entries(this.scope.vars).map(([k,v])=>[k+' = '+format(v,7),'text:'+k]),
         ['Store value →','text:→']];
     } else if (kind === 'type') {
       title = this.page === 'geometry' ? 'Shape' : 'Conversion';
@@ -230,19 +430,20 @@ export class Calculator {
       title = name;
       rows = items.map(s => [s,'text:'+s]);
     }
-    this.popup = {title, rows, index:0};
+    this.popup = {kind,title,rows,index:0,parent};
     this.render();
   }
   choose(i) {
-    const [,command] = this.popup.rows[i];
+    const parent=this.popup;
+    if (!parent?.rows[i]) return;
+    parent.index=i;
+    const [,command] = parent.rows[i];
     this.popup = null;
+    if (parent.kind==='template') return this.addTemplate(i);
+    if (command.startsWith('menu:')) return this.openMenu(command.slice(5),parent);
     if (command.startsWith('text:')) {
       const value = command.slice(5);
-      if (value === '( ) / ( )') {
-        this.insert('()/()');
-        this.cursor = Math.max(0,this.cursor-4);
-        this.render();
-      } else this.insert(value);
+      this.insert(value);
     } else if (command.startsWith('type:')) {
       this.doc[this.page].type = +command.slice(5);
       this.touch();
@@ -252,9 +453,33 @@ export class Calculator {
 
   command(cmd) {
     this.error = '';
+    if (cmd.startsWith('plot:')) {
+      this.#undo=[];
+      return this.graphs.command(cmd.slice(5));
+    }
+    if (cmd.startsWith('book:')) return this.documents.command(cmd.slice(5));
+    if (cmd.startsWith('menu:')) return this.openMenu(cmd.slice(5));
+    if (cmd.startsWith('activity:')) return activityCommand(this,cmd.slice(9));
+    if (cmd==='approximate') { this.render(); return this.evaluate(true); }
+    if (cmd==='undo') { this.render(); return this.undo(); }
+    if (cmd==='clear-entry') {
+      if (this.editingText) { this.render(); return this.action('clear-text'); }
+      return this.#handle('Backspace',true,false);
+    }
+    if (cmd==='end-entry') { this.cursor=this.input.length; return this.render(); }
+    if (cmd==='save-text') { download(this.input,'Notes.txt','text/plain'); return this.render(); }
+    if (cmd.startsWith('ancestor:')) {
+      const [,depth,index]=cmd.split(':');
+      for (let i=0;i<+depth;i++) this.popup=this.popup?.parent;
+      return this.choose(+index);
+    }
     if (cmd.startsWith('option:')) return this.choose(+cmd.slice(7));
     if (cmd.startsWith('launch:')) return this.launch(+cmd.slice(7));
+    if (this.page==='sheet' && (cmd.startsWith('cell:') || ['edit-cell','accept','csv','column','sheet-down','sheet-up'].includes(cmd))) {
+      return this.sheetCommand(cmd);
+    }
     if (cmd.startsWith('recall:')) {
+      this.checkpoint();
       this.input = this.doc.history[+cmd.slice(7)].q;
       this.cursor = this.input.length;
       this.touch();
@@ -263,7 +488,9 @@ export class Calculator {
     } else if (cmd === 'type') return this.openMenu('type');
     else if (cmd === 'angle') {
       this.marker = null;
-      this.work.settings.degrees = !this.work.settings.degrees;
+      const {degrees,gradians}=this.settings;
+      this.settings.degrees=!degrees && !gradians;
+      this.settings.gradians=degrees;
       this.touch();
     } else if (cmd === 'dismiss') {
       this.marker = null;
@@ -271,7 +498,7 @@ export class Calculator {
     } else if (cmd === 'menu') return this.openMenu('menu');
     else if (pages.includes(cmd)) return this.show(cmd);
     else if (this.page === 'graph' && /^(next|zoom-in|zoom-out|origin|trace|example|at:|pan-)/.test(cmd)) return this.plotCommand(cmd);
-    else if (this.page === 'table' && ['prev','more','step-up','step-down'].includes(cmd)) return this.tableCommand(cmd);
+    else if (['table','graph'].includes(this.page) && ['prev','more','step-up','step-down'].includes(cmd)) return this.tableCommand(cmd);
     else {
       this.render();
       return this.action(cmd);
@@ -288,7 +515,7 @@ export class Calculator {
   click(event) {
     const tile = event.target.closest('[data-home]');
     const item = event.target.closest('[data-cmd]');
-    if (this.popup && !item?.dataset.cmd.startsWith('option:')) {
+    if (this.popup && !/^(option|ancestor):/.test(item?.dataset.cmd)) {
       this.popup = null;
       return this.render();
     }
@@ -298,17 +525,26 @@ export class Calculator {
     if (plot) {
       const rect = plot.getBoundingClientRect();
       const x = Math.round(320*(event.clientX-rect.left)/rect.width);
-      return this.enqueue(()=>this.command('at:'+x));
+      return this.enqueue(()=>this.graphs.selection?this.graphs.pick(x):this.command('at:'+x));
     }
   }
   key(k, ctrl, shift) { return this.enqueue(()=>this.#handle(k,ctrl,shift)); }
-  #handle(k,ctrl,shift) {
+  async #handle(k,ctrl,shift) {
     this.error = '';
     if (this.popup) {
       const p = this.popup;
       if (isEnter(k)) return this.choose(p.index);
-      if (k === 'Escape' || k === 'menu') this.popup = null;
+      if (p.kind==='template' && (horizontal(k) || vertical(k) || k==='Tab')) {
+        const step=(vertical(k)?3:1)*(shift?-1:delta(k));
+        p.index=(p.index+step+p.rows.length)%p.rows.length;
+        return this.render();
+      }
+      if (k==='ArrowRight' && p.rows[p.index]?.[1].startsWith('menu:')) return this.choose(p.index);
+      if (k === 'Escape' || k === 'ArrowLeft') this.popup = p.parent;
+      else if (k==='Home') return this.show('home');
+      else if (k === 'menu') this.popup = null;
       else if (/^[1-9]$/.test(k) && p.rows[+k-1]) return this.choose(+k-1);
+      else if (p.rows.length>9 && /^[ab]$/i.test(k) && p.kind==='insert') return this.choose(9+(k.toLowerCase()==='b'?1:0));
       else if (vertical(k) || k === 'Tab') p.index = (p.index+delta(k)+p.rows.length)%p.rows.length;
       else if (k.length === 1) {
         const i = p.rows.findIndex(([label])=>label.toLowerCase().startsWith(k));
@@ -316,16 +552,50 @@ export class Calculator {
       }
       return this.render();
     }
+    if (this.page==='graph') {
+      if (ctrl && k==='g') return this.command('plot:entry');
+      if (ctrl && k==='t') return this.command('plot:toggle-table');
+      if (this.graphs.selection) {
+        if (k==='Home'||k==='scratch'||k==='menu') this.graphs.selection=null;
+        else return this.graphs.key(k,shift);
+      }
+      if (ctrl && k==='Backspace') this.doc.graph.entry=true;
+      if (k==='Escape' && this.doc.graph.entry && this.doc.graph.functions.some(Boolean)) return this.command('plot:entry');
+      if (!this.doc.graph.entry && this.trace===null && !this.marker) {
+        if (k==='Tab') return this.command('plot:new');
+        if (isEnter(k) || horizontal(k) || vertical(k)) return this.command('plot:edit');
+        if (k==='template'||k==='sqrt'||(ctrl && ['square','^','/'].includes(k))) this.graphs.newFunction();
+      }
+    }
+    if (ctrl && k==='k' && this.work.active) return this.openMenu('panes');
     if (ctrl && k === 'Home') return this.action('power');
-    if (ctrl && (k === 's' || k === 'scratch')) return this.action('save');
+    if (ctrl && (k === 'z' || k === 'Escape')) return this.undo();
+    if (ctrl && (k === 's' || k === 'scratch')) return this.action(this.book.draft?'name-draft':'save');
     if (ctrl && k === '.') return this.action('capture');
-    if (ctrl && (k === 'doc' || k === 'n')) return this.action('new');
+    if (ctrl && k==='n') return this.documents.create();
+    if (ctrl && (k==='doc' || k==='i')) return this.documents.command('page');
+    if (ctrl && k==='ArrowUp') return this.documents.command('sorter');
+    if (ctrl && this.work.active && k==='ArrowDown') return this.documents.open();
+    if (ctrl && this.work.active && k==='Tab') return this.documents.cycle(shift);
+    if (ctrl && this.work.active && horizontal(k)) return this.documents.move(delta(k));
     if (ctrl && (k === '+' || k === '-')) return this.action(k === '+'?'brighter':'dimmer');
-    if (ctrl && k === 'Backspace') { this.input = ''; this.cursor = 0; this.touch(); return this.render(); }
+    if (ctrl && k === 'Backspace') {
+      this.checkpoint();
+      if (this.page==='sheet') this.doc.sheet.editing = true;
+      this.input = ''; this.cursor = 0; this.touch(); return this.render();
+    }
     if (k === 'Home') return this.show('home');
     if (k === 'scratch') return this.show(this.page === 'calculate' ? 'graph':'calculate', 0);
     if (['menu','doc'].includes(k)) return this.openMenu(k);
+    if (this.page==='sorter') {
+      if (isEnter(k) || k==='Escape') return this.documents.open();
+      if (vertical(k) || horizontal(k) || k==='Tab') return this.documents.move(delta(k));
+      if (k==='Backspace') return this.documents.command('delete');
+      return;
+    }
+    if (this.page==='blank' && k!=='Escape') return this.openMenu('apps');
     if (k === 'Escape') {
+      if (this.page === 'sheet' && this.doc.sheet.editing) return this.sheetCommand('cancel-cell');
       if (this.trace !== null || this.marker) return this.command('dismiss');
       return this.show('home');
     }
@@ -339,27 +609,61 @@ export class Calculator {
       if (/^[1-5]$/.test(k) && this.selected >= 2 && this.selected <= 6) return this.launch(+k+1);
       this.show('calculate', 0);
     }
+    if (['calculate','graph','sheet','data'].includes(this.page) && (!this.doc.sheet.editing || this.page!=='sheet' || this.input.startsWith('='))) {
+      if (ctrl && k==='/') return this.addTemplate(0);
+      if (ctrl && k==='square' || k==='sqrt') return this.addTemplate(1);
+      if (ctrl && k==='^') return this.addTemplate(2);
+      if (this.trace===null && this.input && (this.page!=='sheet' || this.doc.sheet.editing)) {
+        if (vertical(k) || horizontal(k) || ['Tab',')',','].includes(k)) {
+          const next=moveField(this.input,this.cursor,k,shift);
+          if (next!==undefined) { this.cursor=next; return this.render(); }
+        }
+        if (k==='Backspace') {
+          const next=removeField(this.input,this.cursor);
+          if (next) return this.updateField(next);
+        }
+      }
+    }
     if (this.page === 'table') {
       if (vertical(k)) return this.tableCommand(delta(k)<0?'prev':'more');
       if (horizontal(k)) return this.tableCommand(delta(k)<0?'step-down':'step-up');
       if (isEnter(k)) return this.show('graph');
     }
+    if (this.page === 'sheet') {
+      if (isEnter(k)) return this.sheetCommand('accept');
+      if (vertical(k) || k === 'Tab' || (horizontal(k) && !this.doc.sheet.editing)) return this.sheetCommand(k);
+      if (k==='Backspace' && !this.doc.sheet.editing) {
+        this.input = '';
+        this.doc.sheet.editing = true;
+        return this.sheetCommand('commit');
+      }
+    }
     if (this.page === 'graph' && this.trace !== null) {
-      if (horizontal(k)) return this.plotCommand('at:'+(this.trace+delta(k)*(shift?1:5)));
+      if (horizontal(k)) {
+        const g=this.doc.graph;
+        return this.plotCommand('at:'+(this.trace+delta(k)*(shift?1:g.traceStep*320/g.width||5)));
+      }
       if (vertical(k)) return this.plotCommand(delta(k)<0?'zoom-in':'zoom-out');
       if (isEnter(k)) return this.plotCommand('trace');
     }
-    if (this.page === 'notes') {
+    if (this.editingText) {
+      if (this.page==='program' && ctrl && isEnter(k)) return activityCommand(this,'run');
       if (isEnter(k)) return this.insert('\n');
       if (k.length === 1) return this.insert(shift?k.toUpperCase():k);
     }
     if (isEnter(k)) {
-      if (this.page === 'calculate') return this.evaluate();
+      if (this.page === 'data') return activityCommand(this,'record');
+      if (this.page === 'calculate') return this.evaluate(ctrl);
       if (this.page === 'graph') return this.acceptGraph();
       if (['geometry','science'].includes(this.page) && !this.input) return this.openMenu('type');
       return this.render();
     }
-    if (this.page === 'graph' && (k === 'Tab' || vertical(k))) return this.plotCommand('next');
+    if (this.page === 'graph' && (k === 'Tab' || vertical(k))) {
+      if (this.input && this.input!==this.doc.graph.functions[this.doc.graph.index]) await this.acceptGraph();
+      this.graphs.next(k==='ArrowUp'||shift?-1:1);
+      this.#undo=[];
+      return this.graphs.change();
+    }
     if (['science','geometry'].includes(this.page) && (k === 'Tab' || vertical(k))) return this.openMenu('type');
     if (vertical(k) && this.page === 'calculate') {
       const h = this.doc.history;
@@ -375,7 +679,7 @@ export class Calculator {
     }
     if (horizontal(k)) {
       this.cursor = clamp(this.cursor+delta(k),0,this.input.length);
-      if (this.page === 'notes') $('notes').setSelectionRange(this.cursor,this.cursor);
+      if (this.editingText) $('notes').setSelectionRange(this.cursor,this.cursor);
       else this.render();
       return;
     }
@@ -387,45 +691,51 @@ export class Calculator {
   }
 
   bar() {
-    const title = this.work.active ? this.doc.title : titles[pages.indexOf(this.page)];
-    return `<div class="lcd-bar app-bar">
-      ${button('home',icon('home'),'Home screen')}
-      <span>${escape(title)}</span>
-      ${button('angle',this.work.settings.degrees?'DEG':'RAD','Change angle mode')}
-      <i class="battery"></i>${button('home','×','Close page')}
+    const scratch=!this.work.active, sorter=this.page==='sorter';
+    const title=sorter?this.book.title:scratch?'Scratchpad':this.book.draft?'*Doc':this.book.title;
+    const tab=(target,label,symbol,active)=>`<button class="${active?'active':''}" data-cmd="${target}" aria-label="${label}">${icon(symbol)}</button>`;
+    const tabs=scratch?`<div class="lcd-tabs">${tab('calculate','Scratchpad Calculate','scratch',this.page==='calculate')}${tab('graph','Scratchpad Graph','graph',this.page!=='calculate')}</div>`:this.documents.tab();
+    const count=scratch?0:Math.min(3,this.documents.problem.pages.length);
+    return `<div class="lcd-bar app-bar${scratch?' scratch':''}" data-app="${this.page}" style="--tabs:${count}">
+      ${sorter?'':tabs}<span>${escape(title)}</span>
+      ${button('angle',this.settings.gradians?'GRAD':this.settings.degrees?'DEG':'RAD','Change angle mode')}
+      <i class="battery"></i>${button('home',icon('close'),'Close page')}
     </div>`;
   }
   editor(hint) {
-    const source = this.input;
-    const chars = [...pretty(source)].map((char,i)=>
-      `${i === this.cursor ? '<i class="caret"></i>':''}<span data-cmd="cursor:${i}">${escape(char)}</span>`);
-    return `<div class="entry" role="textbox" aria-label="Expression" aria-readonly="true" data-cmd="cursor:${source.length}">
-      <span class="entry-text">${chars.join('')}${this.cursor >= source.length ? '<i class="caret"></i>':''}${source ? '' : `<em>${hint}</em>`}</span>
+    const source=this.input;
+    const chars=mathHTML(source,this.cursor);
+    return `<div class="entry" role="textbox" aria-label="Expression" aria-readonly="true" aria-valuetext="${escape(source)}" data-cmd="cursor:${source.length}">
+      <span class="entry-text">${chars}${source||!hint?'':`<em>${hint}</em>`}</span>
     </div>`;
   }
   calcHTML() {
     return `<div class="paper">
-      <div class="tape">${this.doc.history.map(({q,v},i) =>
-        `<button class="history" data-cmd="recall:${i}"><span>${escape(pretty(q))}</span><output>${format(v,this.work.settings.digits)}</output></button>`).join('')}</div>
-      ${this.editor('Enter an expression')}
+      <div class="tape">${this.doc.history.map((row,i) =>
+        `<button class="history" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.exact||format(row.v,this.settings)}"><span>${historyMath(row.q)}</span><output>${answerHTML(row,this.settings)}</output></button>`).join('')}</div>
+      ${this.editor('')}
     </div>`;
   }
   graphHTML() {
     const g = this.doc.graph;
-    return `<div class="chart"><div id="plot"></div>
-      <div class="zoom">${button('zoom-in','+','Zoom in')}${button('zoom-out','−','Zoom out')}${button('origin','⊙','Reset window')}</div>
-      ${!g.functions.some(Boolean) && !this.input ? button('example','Try sin(x)') : ''}
-      ${g.functions.some(Boolean) ? button('analysis','Analyze ▾','Analyze graph') : ''}
+    const entry=g.entry?`<div class="graph-input">
+      <button data-cmd="next" aria-label="Next function"><i style="--curve:${g.functions[g.index]?graphColors[g.index]:'transparent'}"></i>f${g.index+1}(x)=</button>${this.editor('')}
+      ${button('menu:list','☷','Function list')}</div>`:'';
+    const controls=g.functions.some(Boolean)&&!g.entry&&!this.graphs.selection?`<div class="graph-actions">
+      ${button('analysis',icon('graph'),'Analyze graph')}${button('next','ƒ+','Next function')}${button('table','▦','Function table')}</div>`:'';
+    const table=g.split?`<div class="linked-table"><div class="table-view" id="values"></div>
+      <div class="table-actions">${button('prev','◂','Previous values')}${button('more','▸','More values')}${button('plot:remove-table','×','Remove table')}</div></div>`:'';
+    return `<div class="graph-view${g.split?' with-table':''}"><div class="chart"><div id="plot"></div>
+      ${entry}${controls}${this.graphs.overlay()}
       <button id="trace" data-cmd="dismiss" aria-label="Clear marker" hidden></button>
-    </div><div class="graph-input" style="--curve:${graphColors[g.index]}">
-      ${button('next','f'+(g.index+1)+'(x)=','Next function')}${this.editor('Enter a function')}
-      ${button('table','▦','Function table')}</div>`;
+    </div>${table}</div>`;
   }
   async drawPlot() {
     const plot = $('plot'), g = this.doc.graph;
+    if (g.split) this.drawTable().catch(error=>notice(error.message,true));
     const samples = await this.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount);
     if (!plot.isConnected) return;
-    plot.innerHTML = graphSVG(g,samples,this.trace,this.marker);
+    plot.innerHTML = graphSVG(g,samples,this.trace,this.marker,320*plot.clientHeight/(plot.clientWidth||320));
     if (this.marker) {
       const {kind,x,y,amount} = this.marker;
       const tag = ({zero:'Zero',min:'Min',max:'Max',intersection:'Intersection'})[kind];
@@ -436,7 +746,9 @@ export class Calculator {
       $('trace').textContent = message;
     } else if (this.trace !== null) {
       $('trace').hidden = false;
-      $('trace').textContent = 'x = ' + format(coord(g,this.trace),6) + '   y = ' + format(samples[g.index][this.trace],7);
+      const index=this.trace, x=coord(g,index);
+      const y=Number.isInteger(index)?samples[g.index][index]:(await this.plotData(g,x,0,1))[g.index][0];
+      if (plot.isConnected) $('trace').textContent='x = '+format(x,6)+'   y = '+(Number.isFinite(y)?format(y,this.settings):'undef');
     }
   }
   tableHTML() {
@@ -445,6 +757,33 @@ export class Calculator {
       <span>Step ${format(this.doc.tableStep,5)}</span>
       ${button('step-up','+','Double step')}${button('more','↓','More values')}${button('graph','Graph')}
     </div>`;
+  }
+  sheetHTML() {
+    const s = this.doc.sheet, start = Math.floor(s.row/6)*6;
+    const row = n=>`<tr><th>${n+1}</th>${Array.from(columns,(_,c)=>{
+      const id = cellKey(n,c);
+      return `<td class="${s.row===n && s.col===c?'current':''}"><button data-cell="${id}" data-cmd="cell:${n}:${c}" aria-label="${id}"></button></td>`;
+    }).join('')}</tr>`;
+    return `<div class="table-view grid-view" id="grid"><table><thead>
+      <tr><th>${button('sheet-up','▴','Previous rows')}</th>${Array.from(columns,(col,i)=>`<th class="${i===s.col?'active-col':''}">${col}</th>`).join('')}</tr>
+      </thead><tbody>${Array.from({length:6},(_,i)=>row(start+i)).join('')}</tbody></table></div>
+      <div class="sheet-input">${button('edit-cell',cellKey(s.row,s.col),'Edit selected cell')}${this.editor('Enter a value or formula')}
+      ${button('accept','✓','Confirm cell')}${button('sheet-down','▾','More rows')}</div>`;
+  }
+  async drawSheet() {
+    const el = $('grid');
+    const values = await this.sheetValues();
+    if (!el.isConnected) return;
+    for (const cell of el.querySelectorAll('[data-cell]')) {
+      const key = cell.dataset.cell;
+      const v = values[key];
+      if (v == null) continue;
+      const label = typeof v === 'string' ? v : format(v,{...this.settings,digits:Math.min(this.settings.digits||12,6)});
+      cell.title = key+' = '+label;
+      cell.ariaLabel = cell.title;
+      cell.textContent = label;
+      cell.classList.toggle('cell-error',typeof v === 'string');
+    }
   }
   async drawTable() {
     const node = $('values');
@@ -458,7 +797,7 @@ export class Calculator {
     node.innerHTML = `<table><thead><tr><th>x</th>${results.map((data,i) =>
       data.length ? `<th style="color:${graphColors[i]}">f${i+1}(x)</th>`:'').join('')}</tr></thead>
       <tbody>${Array.from({length:6},(_,i)=>`<tr><td>${format(start+i*step,6)}</td>${results.map(data=>
-        data.length?`<td>${format(data[i],6)}</td>`:'').join('')}</tr>`).join('')}</tbody></table>`;
+        data.length?`<td>${format(data[i],this.settings)}</td>`:'').join('')}</tr>`).join('')}</tbody></table>`;
   }
   toolHTML() {
     const state = this.doc[this.page];
@@ -468,7 +807,7 @@ export class Calculator {
     let rows = '';
     try {
       rows = toolResults(this.page,state).map(([label,v]) =>
-        `<div><span>${label}</span><strong>${format(v,this.work.settings.digits)}</strong></div>`).join('');
+        `<div><span>${label}</span><strong>${format(v,this.settings)}</strong></div>`).join('');
     } catch (error) { rows = `<p>${escape(error.message)}</p>`; }
     return `<div class="tool-view">${type ? button('type',escape(type)+' ▾') : ''}
       ${this.editor(hint)}<div id="tool-results">${rows}</div></div>`;
@@ -476,34 +815,43 @@ export class Calculator {
   render() {
     if (this.#disposed) return;
     const display = $('display');
-    let html = this.page === 'home' ? home(this.selected) : this.bar();
-    if (this.page === 'calculate') html += this.calcHTML();
-    else if (this.page === 'graph') html += this.graphHTML();
-    else if (this.page === 'table') html += this.tableHTML();
-    else if (this.page === 'notes') html += `<textarea id="notes" aria-label="Notes" placeholder="Write a note…" maxlength="12000" spellcheck="false">${escape(this.doc.notes)}</textarea>`;
-    else if (this.page !== 'home') html += this.toolHTML();
-    if (this.popup) {
-      const p = this.popup;
-      html += `<div class="lcd-popup"><h3>${escape(p.title)}</h3><div>${p.rows.map(([label],i)=>
-        `<button class="${p.index === i ? 'highlight':''}" data-cmd="option:${i}"><small>${i<9 ? i+1:''}</small>${escape(label)}</button>`).join('')}</div></div>`;
-    }
+    let content='';
+    if (this.page === 'calculate') content=this.calcHTML();
+    else if (this.page === 'graph') content=this.graphHTML();
+    else if (this.page === 'table') content=this.tableHTML();
+    else if (this.page === 'sheet') content=this.sheetHTML();
+    else if (this.page === 'sorter') content=this.documents.sorterHTML();
+    else if (this.page === 'blank') content='<button class="blank-page" data-cmd="menu:apps">Press <b>menu</b></button>';
+    else if (this.page === 'notes') content='<textarea id="notes" aria-label="Notes" placeholder="Write a note…" maxlength="12000" spellcheck="false"></textarea>';
+    else if (['program','data'].includes(this.page)) content=activityHTML(this);
+    else if (this.page !== 'home') content=this.toolHTML();
+    let html=this.page==='home'?home(this.selected):this.bar()+this.documents.panels(content);
+    if (this.popup) html+=popupHTML(this.popup);
     if (this.error) html += `<div role="alert" class="lcd-error">${escape(this.error)}</div>`;
     display.innerHTML = html;
+    if (this.page==='sorter') this.documents.focusPage();
+    if (display.querySelector('.other-graph')) this.documents.drawPreviews();
     const tape = display.querySelector('.tape');
     if (tape) tape.scrollTop = tape.scrollHeight;
     const entry = display.querySelector('.entry');
-    if (entry) entry.scrollLeft = Math.max(0,entry.querySelector('.caret').offsetLeft-entry.clientWidth+8);
-    const selected = display.querySelector('.lcd-popup .highlight');
-    if (selected) selected.parentElement.scrollTop = selected.offsetTop-selected.parentElement.clientHeight+selected.offsetHeight;
+    if (entry) {
+      const caret = entry.querySelector('.caret');
+      if (caret) entry.scrollLeft = Math.max(0,caret.getBoundingClientRect().right-entry.getBoundingClientRect().right+16);
+    }
+    for (const selected of display.querySelectorAll('.lcd-popup .highlight')) {
+      const holder=selected.parentElement;
+      if (!holder.classList.contains('template-grid')) holder.scrollTop=Math.max(0,selected.offsetTop-holder.clientHeight+selected.offsetHeight);
+    }
     const notes = $('notes');
     if (notes) {
-      notes.value = this.doc.notes;
+      notes.value = this.input;
       notes.oninput = () => { this.input = notes.value; this.cursor = notes.selectionStart; this.touch(); };
       notes.onselect = () => { this.cursor = notes.selectionStart; };
       notes.setSelectionRange(this.cursor,this.cursor);
       if (!this.popup && !$('dialog').open) notes.focus({preventScroll:true});
     }
-    const draw = this.page === 'graph' ? this.drawPlot() : this.page === 'table' ? this.drawTable() : null;
+    const draw = this.page === 'graph' ? this.drawPlot() : this.page === 'table' ? this.drawTable() :
+      this.page === 'sheet' ? this.drawSheet() : null;
     draw?.catch(error => notice(error.message,true));
   }
 }

@@ -2,7 +2,11 @@
 
 [**Open the calculator**](https://jujharaujla.github.io/firebird-calculator/)
 
-Press **A** to calculate or **B** to graph. The calculator starts immediately in Guest mode. Create an optional profile to keep separate work in this browser. Use **Settings → Storage & backups** to save a copy before clearing site data.
+Press **A** to calculate or **B** to graph. The calculator starts immediately in Guest mode. Create an optional profile to keep separate work in this browser. Use **Home → Settings → Storage & backups** to save a copy before clearing site data.
+
+Auto mode preserves exact fractions. **Ctrl+Enter** gives a decimal. **Home → New** opens the application chooser. Press **doc → 4** to insert another page and **Ctrl+Up** to open the sorter. In Graphs, try `x^2`, then **Menu → 6 → 1** to find a zero or **Ctrl+T** for a table.
+
+[Download the offline calculator](https://jujharaujla.github.io/firebird-calculator/firebird-offline.zip), extract the whole folder and open `index.html`. Browser profiles and saves can differ between the website and a downloaded folder. Export your work before moving to another browser or location.
 
 The built-in mode runs original ARM calculator software in a modified Firebird emulator. The interface follows the TI-Nspire CX II. This independent project includes no Texas Instruments firmware, operating system or keys. Running a compatible TI OS requires your own authorized matching images.
 

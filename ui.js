@@ -1,3 +1,4 @@
+import { mountPanel, releasePanel } from './device-ui.js';
 export const $ = id => document.getElementById(id);
 export const escape = value => String(value).replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,12 +18,20 @@ const paths = {
   camera: '<path d="M3 6.5h4L9 4h6l2 2.5h4c.6 0 1 .5 1 1.3V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.8c0-.8.4-1.3 1-1.3Z"/><circle cx="12" cy="13" r="4"/>',
   restart: '<path d="M3.5 4v5H9M4 9a8.5 8.5 0 1 1 0 6"/>',
   power: '<path d="M12 2v10m5-7a8.7 8.7 0 1 1-10 0"/>',
-  home: '<path d="M2 11 12 2l10 9v10h-7v-7H9v7H2z"/>',
-  scratch: '<path d="M6 2h14l-2 20H4zM8 6h9l-.25 3h-9ZM8 13h.2m3.5 0h.2m3.4 0h.2M7.5 17h.2m3.5 0h.2m3.4 0h.2M3 2l-2 20"/>',
-  template: '<path d="M3 3H1v18h2M21 3h2v18h-2M5 9h6v6H5zm9-6h5v5h-5zm0 13h5v5h-5z"/>',
+  home: '<path d="m1 12 11-10 5 4V3h3v6l3 3M4 10v11h5v-7h6v7h5V10" stroke-linejoin="miter"/>',
+  scratch: '<g transform="translate(5 1) skewX(-12)" stroke-width="1.2"><rect x="6" y="2" width="14" height="20" rx="2"/><path d="M6 11h14M2.5 2v20M0 2v20M6 15h14M6 18.5h14M10.6 11v11M15.3 11v11"/></g>',
+  graph: '<path d="M2 17h20M12 2v20M3 4c1.5 13 3 16 6 16s4-14 8-14c2 0 3 3 4 10"/>',
+  template: '<path d="M1 8v8M9 8v8M3 10h4v4H3zm16-6h4v4h-4zm0 12h4v4h-4zM17 2c-5 0 0 10-5 10 5 0 0 10 5 10" stroke-width="1.35"/>',
+  fraction: '<path d="M8 2h8v7H8z" fill="currentColor"/><path d="M8 15h8v7H8zm-5-3h18"/>',
+  grab: '<path d="M21 19h-4L7 22c-1 .3-6-6-5-7 1-2 5 3 6 2l4-5-4-3-5 2c-2 1-3-1-2-3l4-5 7-1 8 8h2zm-18-12 3-2 5-.2 6 5M2 9l5-2 3 .3 5 5" stroke-width="1.25"/><path d="M20 10h3v10h-3z" fill="currentColor"/>',
+  nextPage: '<path d="M2 4h15l5 5v11H2zm15 0v5h5"/><path d="m11 8 4 4-4 4z" fill="currentColor" stroke="none"/>',
+  prevPage: '<path d="M2 4h15l5 5v11H2zm15 0v5h5"/><path d="m12 8-4 4 4 4z" fill="currentColor" stroke="none"/>',
+  sorter: '<path d="M1 16q1-7 7-7l-2-2m2 2-2 3"/><path fill="currentColor" stroke="none" d="M10 7h4v3h-4zm5 0h4v3h-4zm5 0h4v3h-4zM10 11h4v3h-4zm5 0h4v3h-4z"/>',
+  pageReturn: '<path d="M2 7h10l3 3v8H2zm10 0v3h3m8-5q0 6-5 7l2-3m-2 3 3 1" stroke-width="1.35"/>',
+  context: '<path d="M12 18H2V2h19v10M6 6h11M6 10h6M6 14h6"/><path d="m15 10 8 7-3 .3 2 4-1 .5-2-4-4 2z" fill="currentColor" stroke-width="1"/>',
   book: '<path d="M1.5 5q5-3 10.5 0 5.5-3 10.5 0v14q-5-3-10.5 0-5.5-3-10.5 0ZM12 5v14"/>',
   flag: '<path d="M4 22V3c5-3 10 4 16 0v11c-6 4-11-3-16 0"/>',
-  pointer: '<path d="m5 3 13 9-5 1 3 6-3 1.5-3-6L6 18z" fill="currentColor" stroke="none"/>',
+  pointer: '<path d="m10 10 12 5-4 1 5 5-2 2-5-5-1 4z" fill="currentColor" stroke="none"/><path d="M2 10h4M10 2v4M4 4l3 3M4 16l3-3m6-6 3-3" stroke-width="1.3"/>',
   lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/>',
   check: '<path d="m4 12 5 5L20 6"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
@@ -91,13 +100,13 @@ export function dialog(title, html, submit) {
       if (button) button.disabled = false;
     }
   };
-  if (!modal.open) modal.showModal();
-  modal.scrollTop = 0;
-  (modal.querySelector('[autofocus]') ?? $('close-dialog')).focus({preventScroll: true});
+  if (!modal.open) modal.show();
+  mountPanel(modal);
   return $('dialog-body');
 }
 
 export function close() {
+  releasePanel();
   $('dialog').close();
   $('dialog-body').replaceChildren();
 }

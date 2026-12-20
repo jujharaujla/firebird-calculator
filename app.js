@@ -4,14 +4,17 @@ import { Emulator, saveStatus } from './emulator.js';
 import { Panels, confirm } from './panels.js';
 import { connectInput } from './input.js';
 import { capture } from './capture.js';
+import { emptySheet } from './sheet.js';
 
 insertIcons();
 const storage = new Storage();
 const emu = new Emulator(storage, action);
 const panels = new Panels(emu);
 const release = connectInput(emu);
-let brightness = 100;
 let initialized = false;
+const landscape = window.matchMedia('(min-width:560px) and (max-height:500px)');
+const syncLayout = () => layout(cookie.get('view') === 'large' || landscape.matches);
+landscape.addEventListener('change',syncLayout);
 
 async function activate(mode) {
   release();
@@ -27,14 +30,31 @@ async function run(cmd) {
   if ($('dialog').querySelector('[aria-busy="true"]')) return;
   if (cmd === 'cancel') { close(); return; }
   if (emu.busy) return;
-  if (emu.importing && !['cancel-import','help','shortcuts'].includes(cmd)) throw Error('Finish or cancel the transfer first.');
+  if (emu.importing && !['cancel-import','expand','capture'].includes(cmd)) throw Error('Finish or cancel the transfer first.');
   if (cmd.startsWith('open:')) {
     const index = +cmd.slice(5);
     close();
-    emu.calc.show(emu.work.documents[index].last,index);
+    emu.calc.documents.open(index);
     return;
   }
   if (cmd.startsWith('delete:')) return panels.deleteDocument(+cmd.slice(7));
+  if (cmd.startsWith('column:')) {
+    const list = cmd.slice(7);
+    if (emu.work.active) {
+      const source=emu.calc.doc;
+      emu.calc.documents.add('stats');
+      if (emu.calc.doc===source && emu.calc.page!=='stats') return;
+      emu.calc.doc.stats.input=list;
+      emu.calc.show('stats');
+      return;
+    }
+    const fill = () => {
+      emu.calc.doc.stats.input = list;
+      emu.calc.show('stats');
+    };
+    if (!emu.calc.doc.stats.input || emu.calc.doc.stats.input === list) return fill();
+    return confirm('Use column data?','Replace the list in Statistics with numbers from the selected column. The spreadsheet stays in place.','Use column',fill);
+  }
   switch (cmd) {
     case 'reload': location.reload(); return;
     case 'shortcuts': return panels.shortcuts();
@@ -66,8 +86,13 @@ async function run(cmd) {
       close();
       notice('Preferences cleared. Your saved work stays in this browser.');
       break;
+    case 'settings-menu': return panels.settingsMenu();
+    case 'device-settings': return panels.deviceSetup();
+    case 'status': return panels.deviceStatus();
+    case 'reset-settings': return panels.resetSettings();
     case 'settings': return panels.settings();
     case 'analysis': return panels.analysis();
+    case 'analysis:intersection': return panels.analysis('intersection');
     case 'save':
       if (!storage.available) return panels.storagePanel();
       await emu.save();
@@ -84,8 +109,8 @@ async function run(cmd) {
       break;
     }
     case 'brighter': case 'dimmer':
-      brightness = Math.max(40,Math.min(120,brightness + (cmd === 'brighter'?10:-10)));
-      $('screen').style.filter = `brightness(${brightness}%)`;
+      emu.work.settings.brightness=Math.max(40,Math.min(120,emu.work.settings.brightness+(cmd==='brighter'?10:-10)));
+      emu.applyDevice(); emu.changed();
       break;
     case 'power':
       release();
@@ -103,6 +128,10 @@ async function run(cmd) {
     case 'cold': return activate('cold');
     case 'resume': return activate('saved');
     case 'setup': return panels.setup();
+    case 'os-update': return panels.update();
+    case 'restore-flash': return confirm('Restore previous flash?',
+      'Replace the current firmware and its documents with the copy saved just before the last OS transfer. This consumes that copy.',
+      'Restore',()=>emu.restoreFlash(),'danger');
     case 'legacy': return panels.migrate();
     case 'remove-kit': return panels.removeKit();
     case 'flash-export': return panels.flashExport();
@@ -110,12 +139,20 @@ async function run(cmd) {
     case 'documents': case 'browse': case 'recent':
       if (!emu.on) return panels.firmware();
       return panels.documents(cmd === 'recent');
-    case 'new': case 'copy': case 'rename': return panels.editDocument(cmd);
+    case 'name-draft': case 'new': case 'copy': case 'rename': return panels.editDocument(cmd);
     case 'clear-history': return panels.clearHistory();
+    case 'clear-text': return confirm('Clear text?','Delete all text in this application?','Clear',()=>{
+      emu.calc.input='';
+      if (emu.calc.page==='program') emu.calc.doc.program.output='';
+      emu.calc.show(emu.calc.page);
+    },'danger');
+    case 'clear-sheet': return confirm('Clear spreadsheet?','Remove all cells and formulas in the current spreadsheet. Other documents and pages stay in place.','Clear sheet',()=>{
+      emu.calc.doc.sheet = emptySheet();
+      emu.calc.show('sheet');
+    },'danger');
     case 'import': return $('document').click();
     case 'cancel-import':
       emu.machine?.send('cancel');
-      close();
       break;
   }
 }
@@ -149,7 +186,7 @@ $('dialog').addEventListener('click',event => {
 
 async function start() {
   try {
-    layout(cookie.get('view') === 'large');
+    syncLayout();
     await storage.init();
   } catch (error) {
     storage.close();

@@ -17,34 +17,34 @@ function alpha(seq) {
 
 function renderKeypad() {
   return `<div class="navigation">
-    <div class="nav-stack">${key(73,'Escape','esc','↶','Escape')}
+    <div class="nav-stack">${key(73,'Escape','esc','','Escape')}
       ${key(65,'scratch',icon('scratch'),'save','Scratchpad') }
       ${key(75,'Tab','tab','','Tab')}</div>
     <div class="pad-outer">
-      <span>↗ ▪▪▪</span><small>◧</small><small>◨</small><span>▭✓</span>
+      <span>${icon('sorter')}</span><small>${icon('prevPage')}</small><small>${icon('nextPage')}</small><span>${icon('pageReturn')}</span>
       <div class="pad" role="group" aria-label="Touchpad">
         ${['Up','Right','Down','Left'].map(dir => `<button aria-label="Move ${dir.toLowerCase()}" data-key="Arrow${dir}" class="dir ${dir}"></button>`).join('')}
-        <button class="select" data-key="select" aria-label="Select">${icon('pointer')}</button>
+        <button class="select" data-key="select" aria-label="Select">${icon('grab')}${icon('pointer')}</button>
       </div>
     </div>
     <div class="nav-stack">${key(9,'Home',icon('home')+'on','off','Home / On')}
       ${key(69,'doc','doc <b>▾</b>','+ page','Document menu')}
-      ${key(71,'menu','menu','▤','Menu')}</div>
+      ${key(71,'menu','menu',icon('context'),'Menu')}</div>
   </div>
   <div class="math">
     <div class="modifiers">
       ${key(86,'Control','ctrl','','Control','control')}
       ${key(85,'Shift','⇧shift','CAPS','Shift')}
-      ${key(56,'var','var','sto→','Variables')}
-      ${key(64,'Backspace','del','clear','Delete')}
+      ${key(56,'var','var','sto ➞','Variables')}
+      ${key(64,'Backspace','del<i>←</i>','clear','Delete')}
     </div>
     <div class="math-grid">
-      ${pair(key(51,'=','=','| ≠ ≥ >','Equals'),key(20,'trig','trig <b>▸</b>','ⓘ','Trigonometry'))}
+      ${pair(key(51,'=','=','| ≠ ≥ ▸','Equals'),key(20,'trig','trig<b>▸</b>','?','Trigonometry'))}
       ${number(40,'7')}${number(72,'8')}${number(36,'9')}
       ${pair(key(63,'template',icon('template'),':=','Math templates'),key(62,'catalog',icon('book'),'∞β°','Catalog'))}
       ${pair(key(53,'^','^','ⁿ√x','Power'),key(31,'square','x<sup>2</sup>','√','Square'))}
       ${number(29,'4')}${number(61,'5')}${number(25,'6')}
-      ${pair(key(52,'*','×','“ ▫ ”','Multiply'),key(41,'/','÷','÷','Divide'))}
+      ${pair(key(52,'*','×','“ ▫ ”','Multiply'),key(41,'/','÷',icon('fraction'),'Divide'))}
       ${pair(key(42,'exp','e<sup>x</sup>','ln','Exponential'),key(21,'ten','10<sup>x</sup>','log','Power of ten'))}
       ${number(18,'1')}${number(70,'2')}${number(14,'3')}
       ${pair(key(68,'+','+','◐▸','Plus'),key(57,'-','−','◂◑','Minus'))}
@@ -57,7 +57,7 @@ function renderKeypad() {
     <div>${key(30,'EE','EE','','Scientific notation')}${alpha('ABCDEFG')}${key(8,'symbols','?!<b>▸</b>','','Punctuation')}</div>
     <div>${key(19,'pi','π<b>▸</b>','','Pi')}${alpha('HIJKLMN')}${key(66,'flag',icon('flag')+'<b>▸</b>','','Symbols')}</div>
     <div>${key(87,',',',','','Comma')}${alpha('OPQRSTU')}${key(0,'Return','↵','','Return')}</div>
-    <div><span></span>${alpha('VWXYZ')}${key(4,' ','␣','','Space','space')}</div>
+    <div><span></span>${alpha('VWXYZ')}${key(4,' ','⊔','','Space','space')}</div>
   </div>`;
 }
 
@@ -172,12 +172,15 @@ export function mountKeypad({ press, release, move, personal }) {
   });
   document.addEventListener('keydown', event => {
     if ($('dialog').open || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey) return;
-    if (event.target.matches('input,textarea,select,[contenteditable]')) return;
-    if (event.key === 'Tab' && !personal()) return;
+    const inNotes=event.target.id==='notes';
+    const shortcut=inNotes && (event.ctrlKey && ['s','i','n','Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) ||
+      /^F[1-6]$/.test(event.key));
+    if (!shortcut && event.target.matches('input,textarea,select,[contenteditable]')) return;
+    if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.math-field,#grid,#plot')) return;
     if (event.target.matches('button,a') && (event.key === 'Enter' || event.key === ' ')) return;
     const k = aliases[event.key] ?? (event.key.length === 1 ? event.key.toLowerCase() : event.key);
     if (!elements.has(k) && !['!','%','_','?',':','"','[',']','{','}','sqrt'].includes(k)) return;
-    if (event.ctrlKey && !personal() && !['Control','s','Backspace','Home','z','Enter'].includes(k)) return;
+    if (event.ctrlKey && !personal() && !['Control','s','Backspace','Home','Escape','z','Enter','doc','i','n','g','t','k','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/'].includes(k)) return;
     event.preventDefault();
     if (!event.repeat) down(event.code || k,k,event);
   });

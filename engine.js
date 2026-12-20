@@ -1,5 +1,6 @@
 // Firebird browser adapter. The same API is exercised by the Node boot tests.
 import createFirebird from './runtime/firebird.js';
+import { localROM, wasmOptions } from './ports.js';
 
 export const MiB = 1024 * 1024;
 const errors = [
@@ -10,6 +11,9 @@ const errors = [
 
 export function validatePair(boot, flash) {
   if (!boot || !flash) throw Error('Select both a Boot1 ROM and a prepared flash image.');
+  if (/^(?:bootloader|boot2|installer|osloader|manuf|diags)\.(?:img|bin)(?:\.tns)?$/i.test(boot.name??'')) {
+    throw Error('This is a flash component. Choose the separate Boot1 ROM.');
+  }
   if (!boot.size || boot.size > 512 * 1024) throw Error('Boot1 must be a nonempty ROM up to 512 KiB.');
   if (![33 * MiB, 132 * MiB].includes(flash.size)) {
     throw Error('Choose a prepared 33 or 132 MiB Firebird flash image. An OS update alone cannot boot.');
@@ -54,16 +58,23 @@ export async function boot({ rom, flash, snapshot } = {}) {
     if (!rom) throw Error('A Boot1 ROM is required with a flash image.');
     validateContents(rom,flash);
   }
+  if (!rom && localROM) rom=localROM;
   if (!rom) {
     const response = await fetch(new URL('./runtime/calculator.bin', import.meta.url));
     if (!response.ok) throw Error('Could not download the calculator ROM. Reload to retry.');
     rom = new Uint8Array(await response.arrayBuffer());
   }
-  const f = await createFirebird({ printErr: () => {} });
+  let incomplete=false;
+  const f = await createFirebird({ ...wasmOptions, printErr: msg => {
+    // Surface the upstream compatibility warning without retaining logs
+    // from a personal calculator or replacing a working profile.
+    if (String(msg).includes('Incomplete bootrom dump detected')) incomplete=true;
+  } });
   f.FS.writeFile('/boot', new Uint8Array(rom), { canOwn: true });
   if (flash) f.FS.writeFile('/flash', new Uint8Array(flash), { canOwn: true });
   if (snapshot) f.FS.writeFile('/session', new Uint8Array(snapshot), { canOwn: true });
   const product = f._fb_boot(flash ? 0 : 1, snapshot ? 1 : 0);
+  if (incomplete) throw Error('Firebird detected an incomplete Boot1 ROM. Choose a complete matching image.');
   if (!product) throw Error(snapshot ? 'Saved session is incompatible. Try a cold boot.' :
     'Firebird could not boot. Check that the ROM and prepared flash match.');
   const family = product >> 4;
@@ -78,12 +89,12 @@ export async function boot({ rom, flash, snapshot } = {}) {
   if (!offset || f._fb_run(1500) !== 1 || memory.getUint32(0, true) !== 0x46424332) {
     throw Error('The built-in ARM firmware did not finish booting.');
   }
-  function calculate(raw, { degrees = false, ans = 0, vars = {}, start = 0, step = 0,
+  function calculate(raw, { degrees = false, gradians = false, ans = 0, vars = {}, start = 0, step = 0,
                             count = 1, plot = false } = {}) {
     const expr = normalizeExpression(raw);
     if (!Number.isInteger(count) || count < 1 || count > 640) throw Error('Invalid sample count.');
     memory.setUint32(8, count, true);
-    memory.setUint32(12, +degrees, true);
+    memory.setUint32(12, gradians ? 2 : +degrees, true);
     memory.setFloat64(16, start, true);
     memory.setFloat64(24, step, true);
     memory.setFloat64(32, ans, true);

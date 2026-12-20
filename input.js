@@ -1,5 +1,6 @@
 import { $, showError } from './ui.js';
 import { mountKeypad } from './keypad.js';
+import { panelKey, panelKeyboard } from './device-ui.js';
 
 let sound;
 function clickSound() {
@@ -32,11 +33,21 @@ export function connectInput(emu) {
     pending = [];
   }
   const pad = mountKeypad({
-    personal: () => emu.personal && emu.on,
+    personal: () => emu.personal && emu.on && !$('dialog').open,
     move(x,y,contact,down) {
       if (emu.on && emu.personal) emu.machine.send('touch',{x,y,contact,down});
     },
     press(k,id,event) {
+      if ($('dialog').open) {
+        if (k === 'Shift' || k === 'Control') {
+          latch[k] = !latch[k];
+          pad.latch(k,latch[k]);
+        } else {
+          panelKey(k,latch.Shift,latch.Control);
+          clear();
+        }
+        return;
+      }
       if (!emu.on) {
         if (k === 'Home') emu.action('power');
         return;
@@ -60,6 +71,7 @@ export function connectInput(emu) {
       if (emu.personal && emu.on && id !== undefined && !latch[k]) emu.machine.send('key',{id,down:false});
     },
   });
+  document.addEventListener('keydown',panelKeyboard,true);
   $('display').addEventListener('click',event=>{
     if (!emu.personal && emu.on && !emu.busy && !event.target.closest('[data-action]')) {
       emu.calc.click(event);
@@ -67,7 +79,7 @@ export function connectInput(emu) {
   });
   document.addEventListener('paste',event=>{
     if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea')) return;
-    const raw = event.clipboardData.getData('text').trim();
+    const raw = event.clipboardData?.getData('text/plain')?.trim();
     if (raw) {
       event.preventDefault();
       emu.calc.enqueue(()=>emu.calc.insert(raw));
@@ -75,9 +87,13 @@ export function connectInput(emu) {
   });
   document.addEventListener('keydown',event=>{
     if ($('dialog').open) return;
+    if (event.metaKey && event.key.toLowerCase()==='z' && event.target.id!=='notes' && emu.on && !emu.personal) {
+      event.preventDefault();
+      emu.calc.key('z',true,false);
+    }
     if (event.metaKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
-      emu.action('save');
+      emu.action(!emu.personal && emu.calc.book.draft?'name-draft':'save');
     }
     if (event.target.id === 'notes' && event.key === 'Escape') {
       event.preventDefault();

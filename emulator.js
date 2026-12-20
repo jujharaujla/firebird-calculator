@@ -1,6 +1,8 @@
 import { $, icon, notice, showError } from './ui.js';
+import { readBinary } from './binary.js';
 import { Machine } from './machine.js';
 import { validatePair, validateDocument } from './engine.js';
+import { readUpdate } from './updates.js';
 import { blankWorkspace, restore } from './workspace.js';
 import { Calculator } from './calculator.js';
 
@@ -44,21 +46,28 @@ export class Emulator {
       action: this.action,
       changed: () => this.changed(),
     });
-    document.body.classList.toggle('white',work.settings.white);
+    this.applyDevice();
     if (this.on && !this.personal) this.calc.render();
+  }
+  applyDevice() {
+    const {white,brightness}=this.work.settings;
+    document.body.classList.toggle('white',white);
+    $('screen').style.filter=brightness===100?'none':'brightness('+brightness+'%)';
   }
   changed() {
     ++this.#version;
-    if (!this.storage.available || this.#pending) return;
+    if (!this.storage.available) return;
+    if (this.#pending) return this.#tail;
+    if ($('save-state').textContent !== 'Saving…') saveStatus('Saving…');
     this.#pending = true;
-    this.#tail = this.#tail.catch(()=>{}).then(async () => {
+    this.#tail = this.#tail.then(async () => {
       this.#pending = false;
       await this.#write();
-    });
-    this.#tail.catch(error => {
+    }).catch(error => {
       saveStatus('Unsaved',true);
       showError(error);
     });
+    return this.#tail;
   }
   async #write() {
     if (!this.storage.available) return;
@@ -96,7 +105,7 @@ export class Emulator {
       this.#lcd.putImageData(new ImageData(new Uint8ClampedArray(data.buffer),320,240),0,0);
     } else if (event === 'progress') {
       const el = $('transfer-status');
-      if (el) el.textContent = data ? 'Sending document… ' + data + '%' : 'Waiting for the calculator…';
+      if (el) el.textContent = data ? 'Sending… ' + data + '%' : 'Waiting for the calculator…';
     } else if (event === 'fault') {
       this.fault(data);
     }
@@ -138,7 +147,7 @@ export class Emulator {
       const options = {};
       if (personal) {
         options.rom = files ? await files[0].arrayBuffer() : await this.storage.get('rom');
-        options.flash = files ? await files[1].arrayBuffer() : await this.storage.get('flash');
+        options.flash = files ? await readBinary(files[1]) : await this.storage.get('flash');
         if (!options.rom || !options.flash) throw Error('This profile has no saved firmware.');
         validatePair({size: options.rom.byteLength}, {size: options.flash.byteLength});
         if (!files && mode !== 'cold') options.snapshot = await this.storage.get('snapshot');
@@ -153,8 +162,9 @@ export class Emulator {
           // previous kit intact if either booting or saving fails.
           changes.kit = {product, size: files[1].size, date: Date.now()};
           changes.rom = await files[0].arrayBuffer();
-          changes.flash = await files[1].arrayBuffer();
+          changes.flash = await readBinary(files[1]);
           changes.snapshot = null;
+          changes.recovery = null;
         } else if (mode === 'cold') changes.snapshot = null;
         await this.storage.save(changes);
         if (files) this.kit = changes.kit;
@@ -228,9 +238,34 @@ export class Emulator {
     validateDocument(file);
     if (this.importing) throw Error('Finish the current import first.');
     this.importing = true;
-    try { await this.machine.run('import',file); }
+    try { await this.machine.run('import',{file}); }
     finally { this.importing = false; }
     await this.saveFirmware(true);
     notice('Document imported. Open it in My Documents.');
+  }
+  async sendOS(file) {
+    if (!this.on || !this.personal || !this.kit) throw Error('Start your own matching firmware first.');
+    if (this.importing || this.busy) throw Error('Finish the current operation first.');
+    this.busy = true;
+    try {
+      await readUpdate(file,this.kit.product);
+      await this.save();
+      const recovery=await this.storage.get('flash');
+      if (!recovery) throw Error('Could not back up the current flash.');
+      const kit={...this.kit,backup:Date.now()};
+      await this.storage.save({recovery,kit});
+      this.kit=kit;
+      this.importing=true;
+    } finally { this.busy=false; }
+    try { await this.machine.run('import',{file,os:true}); }
+    finally { this.importing=false; }
+    await this.saveFirmware();
+    notice('Update sent. Check the calculator for installation status.');
+  }
+  async restoreFlash() {
+    const [rom,flash]=await Promise.all(['rom','recovery'].map(k=>this.storage.get(k)));
+    if (!rom || !flash) throw Error('The previous flash could not be loaded.');
+    await this.start('files',[new File([rom],'boot1.img'),new File([flash],'previous.img')]);
+    notice('Previous flash restored. Wait for the calculator to start.');
   }
 }

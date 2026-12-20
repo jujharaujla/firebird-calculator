@@ -1,8 +1,10 @@
 import { $, icon, layout, escape, dialog, close, notice, download, showError } from './ui.js';
 import { legacyKit } from './storage.js';
 import { modelName } from './emulator.js';
+import { Machine } from './machine.js';
+import { readUpdate } from './updates.js';
 import { validatePair, validateDocument, MiB } from './engine.js';
-import { newSheet, restore, pretty } from './workspace.js';
+import { blankWorkspace, newBook, restore, pretty } from './workspace.js';
 import { analyze, tools } from './analysis.js';
 import { coord } from './plot.js';
 
@@ -29,9 +31,7 @@ export class Panels {
       if (!file) return;
       try {
         validateDocument(file);
-        dialog('Import document',`<p>${escape(file.name)}</p><p id="transfer-status">Waiting for the calculator…</p>${btn('cancel-import','Cancel transfer')}`);
-        await emu.sendDocument(file);
-        if ($('transfer-status')) close();
+        await this.transfer(file);
       } catch (error) { showError(error); }
     });
     $('backup').addEventListener('change',async event=>{
@@ -41,7 +41,7 @@ export class Panels {
       try {
         if (file.size > 24*MiB) throw Error('This backup is too large.');
         const work = restore(JSON.parse(await file.text()));
-        confirm('Restore workspace?',`This replaces the built-in workspace for ${escape(this.storage.profile.name)} with ${work.documents.length} saved sheet(s). Your firmware stays in place.`,
+        confirm('Restore workspace?',`This replaces the built-in workspace for ${escape(this.storage.profile.name)} with ${work.documents.length} workspace item(s). Your firmware stays in place.`,
           'Restore', async()=>{
             await emu.flush();
             if (this.storage.available) await this.storage.save({workspace:work});
@@ -50,6 +50,22 @@ export class Panels {
           });
       } catch { showError(Error('Choose a valid Firebird workspace backup.')); }
     });
+  }
+
+  async transfer(file,os=false) {
+    close();
+    $('notice').hidden=true;
+    const bar=$('transfer-bar');
+    bar.hidden=false;
+    bar.innerHTML=`<span role="status" id="transfer-status">${os?'Saving recovery copy…':'Waiting for the calculator…'}</span>
+      <button data-action="cancel-import" aria-label="Cancel transfer">Cancel</button>`;
+    try {
+      if (os) await this.emu.sendOS(file);
+      else await this.emu.sendDocument(file);
+    } finally {
+      bar.hidden=true;
+      bar.replaceChildren();
+    }
   }
 
   profile(create = false) {
@@ -128,7 +144,7 @@ export class Panels {
         notice('Local data cleared.');
       },'danger');
   }
-  analysis() {
+  analysis(initial) {
     const calc = this.emu.calc;
     const g = calc.doc.graph;
     const curves = g.functions.map((fn,i)=>fn?i:-1).filter(i=>i>=0);
@@ -136,7 +152,7 @@ export class Panels {
     const primary = curves.includes(g.index) ? g.index : curves[0];
     const pick = selected => curves.map(i=>`<option value="${i}" ${selected===i?'selected':''}>f${i+1}(x) = ${escape(pretty(g.functions[i]))}</option>`).join('');
     const numeric = v => Number(v.toPrecision(12));
-    dialog('Analyze graph',`<form>
+    dialog('Analyze Graph',`<form data-panel="analysis" class="panel-form">
       <label>Calculation<select name="kind">${Object.entries(tools).map(([kind,label])=>
         `<option value="${kind}" ${kind==='intersection' && curves.length===1?'disabled':''}>${label}</option>`).join('')}</select></label>
       <label>Function<select name="curve">${pick(primary)}</select></label>
@@ -145,14 +161,14 @@ export class Panels {
         <label><span id="lower-label">Lower bound</span><input name="from" type="number" step="any" required value="${numeric(coord(g,0))}"></label>
         <label>Upper bound<input name="to" type="number" step="any" required value="${numeric(coord(g,320))}"></label>
       </div>
+      <div class="row">${btn('cancel','Cancel')}${submit('Calculate')}</div>
       <p id="analysis-tip"></p>
-      ${submit('Calculate')}
     </form>`,async(data,form)=>{
       const params = Object.fromEntries(data);
       const caption = form.querySelector('[type=submit]');
       caption.textContent = 'Calculating…';
       try {
-        const result = await analyze(calc.request,calc.doc,calc.work.settings,{
+        const result = await analyze(calc.request,{...calc.doc,vars:calc.scope.vars},calc.settings,{
           kind:params.kind, curve:+params.curve, other:+params.other, from:+params.from, to:+params.to,
         });
         close();
@@ -177,29 +193,82 @@ export class Panels {
       $('lower-label').textContent = kind === 'slope' ? 'x-coordinate' : 'Lower bound';
       $('analysis-tip').textContent = tips[kind]+' Results are approximate.';
     };
+    if (initial) fields.kind.value=initial;
     fields.kind.onchange();
   }
-  settings() {
-    const {settings:s} = this.emu.work;
-    dialog('Settings',`<form>
-      <label>Angle mode<select name="degrees">
-        <option value="rad" ${s.degrees?'':'selected'}>Radians</option>
-        <option value="deg" ${s.degrees?'selected':''}>Degrees</option></select></label>
-      <label>Significant digits<select name="digits">${[6,8,10,12,14].map(n=>
-        `<option ${s.digits===n?'selected':''}>${n}</option>`).join('')}</select></label>
+  settingsMenu() {
+    const items=[
+      ['help','Help…'],['settings','Document Settings…'],['device-settings','Handheld Setup…'],['status','Status…'],
+      ['profile','Login…'],['storage','Storage & backups…'],['firmware','Calculator & firmware…'],['reset-settings','Restore Factory Defaults…'],
+    ];
+    dialog('Settings',`<div class="number-list" data-panel="settings-menu">${items.map(([cmd,label],i)=>
+      `<button data-number="${i+1}" data-action="${cmd}"><span>${i+1}</span>${label}</button>`).join('')}</div>`);
+  }
+  deviceStatus() {
+    const {emu}=this;
+    const count=emu.work.documents.length-1;
+    dialog('Handheld Status',`<div class="system-info">
+      <p>Calculator &nbsp; ${escape($('model-label').textContent)}</p>
+      <p>System &nbsp; ${escape($('mode').textContent)}</p>
+      <p>Display &nbsp; 320 × 240</p>
+      <p>Documents &nbsp; ${count}</p>
+      <p>Login &nbsp; ${escape(emu.storage.profile.name)}</p>
+      <p>Storage &nbsp; ${emu.storage.available?'This browser':'Temporary'}</p>
+      </div><div class="row">${btn('storage','Storage','link')}${btn('firmware','Firmware','link')}${btn('cancel','OK','primary')}</div>`);
+  }
+  resetSettings() {
+    const {emu}=this;
+    return confirm('Restore Factory Defaults','Reset display and calculation preferences for new documents, Scratchpad and the current document? Your work will remain saved.','Restore',()=>{
+      const defaults=blankWorkspace().settings;
+      Object.assign(emu.work.settings,defaults);
+      if (emu.work.active) emu.calc.book.settings=newBook('',defaults).settings;
+      emu.applyDevice(); emu.changed();
+      if (!emu.personal && emu.on) emu.calc.render();
+    });
+  }
+  deviceSetup() {
+    const {emu}=this;
+    const device=emu.work.settings;
+    dialog('Handheld Setup',`<form class="panel-form" data-panel="device">
       <label>Faceplate<select name="face">
-        <option value="dark" ${s.white?'':'selected'}>Charcoal &amp; blue</option>
-        <option value="white" ${s.white?'selected':''}>White &amp; blue</option></select></label>
-      ${check('sound','Play a soft click on each keypress',s.sound?'checked':'')}
-      ${this.emu.personal ? '<p>Angle mode and digits apply to the built-in calculator. Personal firmware uses its own calculation settings.</p>' : ''}
-      ${submit('Apply settings')}</form>
-      <hr class="rule">
-      ${row('storage','save','Storage & backups')}
-      ${row('firmware','folder','Calculator & firmware')}
-      <p>${terms} · ${privacy} · <a href="./licenses.html" target="_blank" rel="noopener">Source</a></p>`,
+        <option value="white" ${device.white?'selected':''}>White &amp; blue</option>
+        <option value="dark" ${device.white?'':'selected'}>Charcoal &amp; blue</option></select></label>
+      <label>Brightness<select name="brightness">${Array.from({length:9},(_,i)=>40+10*i).map(n=>`<option value="${n}" ${n===device.brightness?'selected':''}>${n}%</option>`).join('')}</select></label>
+      ${check('sound','Key click',device.sound?'checked':'')}
+      <div class="row">${btn('status','Status','link')}${btn('firmware','Firmware','link')}${submit('OK')}${btn('cancel','Cancel')}</div>
+      </form>`,data=>{
+        Object.assign(device,{white:data.get('face')==='white',sound:data.has('sound'),brightness:+data.get('brightness')});
+        emu.applyDevice(); emu.changed(); close();
+      });
+  }
+  settings() {
+    const s = this.emu.calc.settings;
+    if (this.emu.personal) return this.deviceSetup();
+    const digitOptions=Array.from({length:Math.max(12,s.digits)},(_,i)=>[i+1,'Float '+(i+1)]);
+    digitOptions.unshift([0,'Float']);
+    for (let i=0;i<=12;i++) digitOptions.push(['fix'+i,'Fix '+i]);
+    const selected=s.fixed==null?s.digits:'fix'+s.fixed;
+    dialog('Document Settings',`<form data-panel="settings" class="panel-form">
+      <label>Display Digits<select name="digits">${digitOptions.map(([value,label])=>
+        `<option value="${value}" ${selected===value?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label>Angle<select name="degrees">
+        <option value="rad" ${s.degrees||s.gradians?'':'selected'}>Radian</option>
+        <option value="deg" ${s.degrees?'selected':''}>Degree</option>
+        <option value="grad" ${s.gradians?'selected':''}>Gradian</option></select></label>
+      <label>Exponential Format<select name="exponent">
+        ${['Normal','Scientific','Engineering'].map(label=>`<option value="${label.toLowerCase()}" ${s.exponent===label.toLowerCase()?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label>Calculation Mode<select name="mode">
+        <option value="auto" ${s.mode==='auto'?'selected':''}>Auto</option>
+        <option value="approximate" ${s.mode==='approximate'?'selected':''}>Approximate</option></select></label>
+      ${this.emu.work.active?check('default','Make default for new documents'):''}
+      <div class="row">${btn('storage','Storage','link')}${btn('device-settings','Setup','link')}${submit('OK')}${btn('cancel','Cancel')}</div>
+      </form>`,
       data=>{
-        Object.assign(s,{degrees:data.get('degrees')==='deg',digits:+data.get('digits'),white:data.get('face')==='white',sound:data.has('sound')});
-        document.body.classList.toggle('white',s.white);
+        const digits=data.get('digits'), fixed=digits.startsWith('fix');
+        Object.assign(s,{degrees:data.get('degrees')==='deg',gradians:data.get('degrees')==='grad',
+          mode:data.get('mode'),digits:fixed?12:+digits,fixed:fixed?+digits.slice(3):null,exponent:data.get('exponent')});
+        if (data.has('default')) Object.assign(this.emu.work.settings,s);
+        this.emu.calc.marker = null;
         this.emu.changed();
         if (this.emu.on && !this.emu.personal) this.emu.calc.render();
         close();
@@ -212,15 +281,66 @@ export class Panels {
       ${kit?row('resume','save','Saved TI-Nspire '+modelName(kit.product),kit.size/MiB+' MiB · Resume this browser’s saved calculator',on&&personal):''}
       ${kit?`<div class="row">${btn('cold','Cold boot')}${btn('flash-export','Export flash')}</div>`:''}
       ${row('setup','upload',kit?'Replace firmware':'Use my firmware','Choose a matching Boot1 ROM and prepared flash.')}
+      ${row('os-update','upload','CX II OS update','Check an update, prepare flash or send it to the calculator.')}
+      ${kit?.backup?row('restore-flash','save','Restore previous flash',new Date(kit.backup).toLocaleString()):''}
       ${kit ? btn('remove-kit','Remove saved firmware','link delete') : ''}
       <p>The built-in calculator uses original ARM software. A compatible TI OS is required for .tns documents. All firmware stays in your browser.</p>
       <p>${terms} · ${privacy}</p>`);
   }
-  setup() {
+  update() {
+    dialog('CX II OS update',`<form>
+      <label>Original TI update<input id="os-update" name="update" type="file" accept=".tco2,.tcc2,.tct2" required></label>
+      <p>Select .tco2 for CX II, .tcc2 for CX II CAS or .tct2 for CX II-T. The file stays on this device.</p>
+      <div class="row">${btn('firmware','Back')}${submit('Check file')}</div></form>`,
+      async data=>{
+        const file=data.get('update');
+        const update=await readUpdate(file);
+        this.updateOptions(file,update);
+      });
+  }
+  updateOptions(file,{family,version,base,ext,bootloader,installer}) {
+    const {emu}=this;
+    const model=modelName(family<<4);
+    const matching=emu.on && emu.personal && emu.kit?.product>>4===family;
+    const host=dialog('TI-Nspire '+model,`<p><strong>OS ${version} · .${ext}</strong><br>Minimum version in file ${base}</p>
+      ${matching ? '<button type="button" class="primary" id="send-os">Send original update</button>':
+        `<p>Start matching ${model} firmware to send this update.</p>`}
+      ${bootloader && installer ? '<button type="button" class="secondary" id="prepare">Prepare new flash…</button>':''}
+      <p>Package structure and checksums match. The calculator checks authenticity. A separate Boot1 ROM is required.</p>
+      ${btn('os-update','Choose another file','link')}`);
+    const prepare=host.querySelector('#prepare'), send=host.querySelector('#send-os');
+    if (prepare) prepare.onclick=()=>this.prepare(file,model);
+    if (send) send.onclick=()=>dialog('Send OS '+version+'?',`<form>
+      <p>Send the original file to the running ${model} when it is ready for an update. Leave this tab open through installation.</p>
+      <p>Firebird saves a recovery copy of the current flash first.${emu.kit.backup?' This replaces the previous recovery copy.':''}</p>
+      ${check('agree',`I have permission to use this file and agree to the ${terms}.`,'required')}
+      <div class="row">${btn('cancel','Cancel')}${submit('Send update')}</div></form>`,async()=>{
+        await this.transfer(file,true);
+      });
+  }
+  prepare(file,model) {
+    if (!this.storage.available) return this.profile();
+    dialog('Prepare '+model+' flash',`<form>
+      <label>Manufacturer image<input type="file" name="manuf" id="manuf" required></label>
+      <label>Diagnostics (optional)<input type="file" name="diags" id="diags"></label>
+      <p>Use matching images from your calculator. Firebird uses the original bootloader and installer. Select Boot1 on the next screen, then send the update when the calculator asks.</p>
+      ${check('agree',`I have permission to use these files and agree to the ${terms}.`,'required')}
+      <div class="row">${btn('cancel','Cancel')}${submit('Prepare flash')}</div></form>`,
+      async (data,form)=>{
+        const worker=new Machine(()=>{});
+        const submit=form.querySelector('[type=submit]');
+        submit.textContent='Preparing…';
+        try {
+          const {flash}=await worker.run('prepare',{file,manuf:data.get('manuf'),diags:data.get('diags')});
+          this.setup(new File([flash],'Firebird-'+model.replaceAll(' ','-')+'.img'));
+        } finally { worker.close(); submit.textContent='Prepare flash'; }
+      });
+  }
+  setup(prepared) {
     const {emu} = this;
     if (!this.storage.available) return this.profile();
     dialog('Use my firmware',`
-      <p>Choose files from a compatible Firebird setup. A TI OS update (.tco or .tco2) alone cannot start a calculator.</p>
+      <p>${prepared?'Flash prepared. Choose the matching Boot1. Use CX II OS update again to send the original file when prompted.':'Choose files from a compatible Firebird setup. An OS update alone cannot start a calculator.'}</p>
       <form>
         <label>Boot1 ROM<input type="file" name="boot1" id="boot1" required></label>
         <label>Prepared flash image<input type="file" name="flash" id="flash" required></label>
@@ -229,7 +349,8 @@ export class Panels {
         ${emu.kit ? check('replace','Replace my saved firmware and its documents. I have a backup.','required'):''}
         ${submit('Start calculator')}
       </form>
-      ${!emu.kit ? btn('legacy','Look for a previous Firebird save','link'):''}
+      ${!prepared ? btn('os-update','Prepare flash from a CX II update','link'):''}
+      ${!emu.kit && !prepared ? btn('legacy','Look for a previous Firebird save','link'):''}
       <p>Files are read on this device. ${privacy}</p>`,async(data,form)=>{
         const pair = [data.get('boot1'),data.get('flash')];
         validatePair(...pair);
@@ -241,6 +362,11 @@ export class Panels {
           notice('Firebird started. Wait for the calculator’s home screen.');
         } finally { button.textContent = 'Start calculator'; }
       });
+    if (prepared) {
+      const items=new DataTransfer();
+      items.items.add(prepared);
+      $('flash').files=items.files;
+    }
   }
   async migrate() {
     const files = await legacyKit();
@@ -266,7 +392,7 @@ export class Panels {
     confirm('Remove firmware?', 'Delete the saved Boot1 ROM, flash, session and all files inside this calculator. Your built-in workspace will stay intact.', 'Remove firmware',
       async()=>{
         if (emu.personal) await emu.start('builtin');
-        await this.storage.save({kit:null,rom:null,flash:null,snapshot:null,mode:'builtin'});
+        await this.storage.save({kit:null,rom:null,flash:null,snapshot:null,recovery:null,mode:'builtin'});
         emu.kit = null;
         notice('Personal firmware removed.');
       },'danger');
@@ -275,6 +401,7 @@ export class Panels {
     dialog('Calculator documents',`
       <p>Wait for the TI home screen. Send a compatible file, then open it in <strong>My Documents</strong>. Support depends on the calculator OS and model.</p>
       ${btn('import',icon('upload')+'Import .tns','primary')}
+      ${btn('os-update','CX II OS update')}
       ${btn('flash-export',icon('download')+'Export flash')}
       <p>Imported documents live inside the saved flash image. Back it up before replacing or removing your firmware.</p>
       <hr class="rule">${row('builtin','home','Return to built-in calculator')}`);
@@ -299,26 +426,28 @@ export class Panels {
     const {emu} = this;
     const {documents,active} = emu.work;
     const copy = kind === 'copy' || (kind === 'rename' && active === 0);
-    const rename = !copy && kind === 'rename';
-    const title = rename?'Rename document':copy?'Save a copy':'New document';
+    const rename = !copy && (kind === 'rename' || kind === 'name-draft');
+    const title = kind==='name-draft'?'Save As…':rename?'Rename document':copy?'Save a copy':'New document';
     const base = rename ? documents[active].title : copy ? (documents[active].title+' copy').slice(0,42) : 'Document '+documents.length;
     dialog(title,`<form>
       <label>Document name<input name="title" required value="${escape(base)}" maxlength="42" autofocus></label>
       <p>Calculations, functions, variables and notes are saved together on this browser.</p>
-      ${submit(rename?'Rename':copy?'Save copy':'Create document')}
+      ${submit(kind==='name-draft'?'Save':rename?'Rename':copy?'Save copy':'Create document')}
     </form>`,data=>{
       const title = data.get('title').trim();
       if (!title) throw Error('Enter a name.');
       if (!rename && documents.length >= 51) throw Error('The workspace is full. Remove an old document first.');
-      if (rename) documents[active].title = title;
+      if (rename) { documents[active].title=title; delete documents[active].draft; }
       else {
-        const doc = copy ? structuredClone(documents[active]) : newSheet(title);
+        const doc = copy && active ? structuredClone(documents[active]) :
+          newBook(title,emu.calc.settings,copy?documents[active]:null);
         doc.title = title;
+        delete doc.draft;
         documents.push(doc);
         emu.work.active = documents.length-1;
       }
       close();
-      emu.calc.show(emu.calc.doc.last);
+      emu.calc.documents.open();
     });
     $('dialog').querySelector('input').select();
   }
@@ -329,6 +458,8 @@ export class Panels {
       emu.work.documents.splice(i,1);
       if (emu.work.active === i) emu.work.active = 0;
       else if (emu.work.active > i) --emu.work.active;
+      if (emu.work.current===i) emu.work.current=emu.work.active || Math.max(0,emu.work.documents.length-1);
+      else if (emu.work.current>i) --emu.work.current;
       emu.calc.show('home');
     },'danger');
   }
@@ -345,8 +476,11 @@ export class Panels {
     dialog('Using Firebird',`
       <div class="stack">
         <div><h3>Calculate</h3><p>Press A from Home, or start typing. Try <strong>2(3+4)</strong> and Enter. Press ↑ to reuse a calculation. Store a value with <strong>a:=3</strong>, then enter <strong>2a</strong>.</p></div>
-        <div><h3>Graph</h3><p>Press B from Home. Enter <strong>sin(x)</strong>, then Enter. Tap the graph to trace. Tap f1(x) to add another function, or the grid to see values.</p></div>
-        <div><h3>Analyze a curve</h3><p>Choose <strong>Analyze</strong> to estimate a zero, extremum, intersection, derivative or integral. Use a continuous interval and verify results. Esc clears the marker.</p></div>
+        <div><h3>Exact fractions</h3><p>In Auto, enter <strong>1/2+1/3</strong> for 5/6. Ctrl+Enter approximates once. Ctrl+÷ builds a fraction. Tab moves to its next field. Choose Home → Settings → 2 to change modes.</p></div>
+        <div><h3>Documents</h3><p>Home → New opens an application picker. Ctrl+S names a draft. Use doc → 4 to insert a page or problem and doc → 5 → 2 for layouts. Ctrl+Up opens Page Sorter. Ctrl+Tab changes panes.</p></div>
+        <div><h3>Graph</h3><p>Press B from Home. Enter <strong>sin(x)</strong>, then Enter. Tap a curve label to edit it, or the graph to trace. Tab adds a function, Ctrl+G toggles entry and Ctrl+T shows a table.</p></div>
+        <div><h3>Analyze a curve</h3><p>Use <strong>menu → 6</strong>, then move with the arrows and Enter to set bounds. The small graph icon also lets you enter bounds to estimate a zero, extremum, intersection, derivative or integral. Use a continuous interval and verify results. Esc clears the marker.</p></div>
+        <div><h3>Lists &amp; Spreadsheet</h3><p>Tap the grid tile on Home. Enter numbers in A1 and A2. In B1, try <strong>=sum(A1:A2)</strong>. Tap the cell name to edit, Enter to save, or Esc to discard an edit. Menu opens column statistics and CSV export.</p></div>
         <div><h3>Use the keys</h3><p>Press ctrl once, then the key under a blue label. For √, press ctrl then x². Use the touchpad arrows and center key to select menu items.</p></div>
         <div><h3>Open TI documents</h3><p>In the model menu, choose your own compatible firmware. After it boots, use Documents to send a .tns file. The built-in software supports numeric math and graphing, without TI OS or symbolic CAS.</p></div>
       </div>
@@ -355,7 +489,7 @@ export class Panels {
       <p>Independent software powered by Firebird. ${terms} · ${privacy}</p>`);
   }
   shortcuts() {
-    const items = [['Calculate / Graph','A','B'],['Evaluate or select','Enter'],['Close menu or return home','Esc'],['Move or recall history','←','↑','↓','→'],['Home / On','F1'],['Scratchpad','F2'],['Documents','F3'],['Menu','F4'],['Catalog / Variables','F5','F6'],['Save','Ctrl / ⌘','S'],['Clear input','Ctrl','Backspace'],['Power or square root','^','sqrt(']];
+    const items = [['Calculate / Graph','A','B'],['Evaluate or select','Enter'],['Close menu or return home','Esc'],['Move or recall history','←','↑','↓','→'],['Home / On','F1'],['Scratchpad','F2'],['Documents','F3'],['Menu','F4'],['Catalog / Variables','F5','F6'],['Save','Ctrl / ⌘','S'],['Fraction','Ctrl','/'],['Approximate','Ctrl','Enter'],['New page','Ctrl','I'],['Page Sorter','Ctrl','↑'],['Change page','Ctrl','← →'],['Next pane','Ctrl','Tab'],['Graph entry','Ctrl','G'],['Split table','Ctrl','T'],['Clear input','Ctrl','Backspace'],['Undo typing','Ctrl / ⌘','Z'],['Power or square root','^','sqrt(']];
     dialog('Keyboard shortcuts',`<div class="shortcut-list">${items.map(([label,...keys])=>`<div><span>${label}</span><span>${keys.map(key=>`<kbd>${key}</kbd>`).join(' ')}</span></div>`).join('')}</div>
       <p>Type expressions directly or paste them into the built-in calculator. On some keyboards, hold Fn to use the function keys.</p>${btn('help','Open help','link')}`);
   }

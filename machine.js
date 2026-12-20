@@ -1,10 +1,15 @@
+import { localWorker } from './ports.js';
+
+const script=localWorker ? URL.createObjectURL(new Blob([localWorker],{type:'text/javascript'})) :
+  new URL('./worker.js',import.meta.url);
+
 // All control operations use request IDs. A hung guest can always be discarded.
 export class Machine {
   #pending = new Map();
   #id = 0;
   #failure;
   #closed = false;
-  #worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  #worker = new Worker(script, { type:localWorker?'classic':'module' });
   constructor(onEvent) {
     this.#worker.onmessage = ({data: {id, event, data, result, error}}) => {
       if (event) return onEvent(event, data);
@@ -31,7 +36,7 @@ export class Machine {
         if (op === 'import') {
           this.send('cancel');
           this.#pending.delete(id);
-          reject(Error('The document transfer timed out. Try again after the calculator boots.'));
+          reject(Error('Transfer timed out. Try again after the calculator boots.'));
         } else {
           this.#failure('The calculator stopped responding. Restart it to try again.');
         }

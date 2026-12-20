@@ -9,17 +9,19 @@
   <meta name="referrer" content="no-referrer">
   <title>Firebird · TI-Nspire CX II Calculator</title>
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preload" href="./assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="apple-touch-icon" href="./assets/app-192.png">
   <link rel="icon" href="./assets/firebird.svg" type="image/svg+xml">
-  <link rel="preload" href="./assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./handheld.css">
   <link rel="stylesheet" href="./display.css">
+  <link rel="stylesheet" href="./documents.css">
+  <link rel="stylesheet" href="./device-ui.css">
   <script type="module" src="./app.js"></script>
 </head>
-<body>
+<body class="white">
   <header class="topbar">
-    <a href="./" class="brand" aria-label="Firebird home"><img src="./assets/firebird.svg" alt="">Firebird</a>
+    <a href="./index.html" class="brand" aria-label="Firebird home"><img src="./assets/firebird.svg" alt="">Firebird</a>
     <span class="divider"></span>
     <button id="model" class="model quiet" data-action="firmware" aria-label="Select calculator or firmware">
       <span id="model-label">TI-Nspire CX II</span><i data-icon="down"></i>
@@ -41,12 +43,19 @@
         <div class="face">
           <div class="display-frame">
             <div class="badge" aria-hidden="true">
-              <div>TI-<em>nspire</em> <b>CX II</b></div>
-              <small><img src="./assets/firebird.svg" alt=""> FIREBIRD</small>
+              <div>TI-<em><i>n</i>spire</em> <b>CX Ⅱ</b></div>
+              <small>Texas Instruments</small>
             </div>
             <section id="screen" aria-label="Calculator screen" tabindex="0">
               <div id="display"><div class="startup"><img src="./assets/firebird.svg" alt="">Starting Firebird…</div></div>
               <canvas id="lcd" width="320" height="240" aria-label="Firebird firmware LCD" hidden></canvas>
+              <dialog id="dialog" aria-labelledby="dialog-title">
+                <div class="dialog-head"><h2 id="dialog-title"></h2><button id="close-dialog" class="quiet icon-button" aria-label="Close"><i data-icon="close"></i></button></div>
+                <div id="dialog-body"></div>
+                <div class="form-error" role="alert" hidden></div>
+              </dialog>
+              <div id="transfer-bar" hidden></div>
+              <div id="notice" role="status" aria-live="polite" hidden></div>
               <noscript>Enable JavaScript to start the calculator.</noscript>
             </section>
           </div>
@@ -63,7 +72,6 @@
         <button id="power" data-action="power" data-tip="Power off" aria-label="Power off"><i data-icon="power"></i></button>
       </nav>
     </div>
-    <div id="notice" role="status" aria-live="polite" hidden></div>
   </main>
 
   <footer>
@@ -75,11 +83,6 @@
       <a href="./licenses.html" target="_blank" rel="noopener">Source &amp; licenses</a>
     </nav>
   </footer>
-  <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="close-dialog" class="quiet icon-button" aria-label="Close"><i data-icon="close"></i></button></div>
-    <div id="dialog-body"></div>
-    <div class="form-error" role="alert" hidden></div>
-  </dialog>
   <input id="document" type="file" accept=".tns" hidden>
   <input id="backup" type="file" accept=".json,.fbbackup" hidden>
 </body>

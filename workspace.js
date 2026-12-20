@@ -1,19 +1,25 @@
-export const pages = ['home','calculate','graph','geometry','table','stats','notes','science'];
-export const titles = ['Home','Calculate','Graphs','Geometry','Table','Statistics','Notes','Convert'];
-export const graphColors = ['#1453b6','#c02942','#13835b'];
+import { validRatio, numeric } from './rational.js';
+import { emptySheet, readSheet } from './sheet.js';
+export const pages = ['home','calculate','graph','geometry','table','stats','notes','science','sheet','blank','sorter','data','program'];
+export const titles = ['Home','Calculate','Graphs','Geometry','Table','Statistics','Notes','Convert','Lists & Spreadsheet','New Page','Page Sorter','Data Collection','Program Editor'];
+export const maxCurves=99;
+const pens=['#0824ed','#c31727','#13835b','#bc2784','#6049be','#a64a10','#118eae','#2b2b2b'];
+export const graphColors = Array.from({length:maxCurves},(_,i)=>pens[i%pens.length]);
 
 export function newSheet(title = 'Scratchpad') {
   return {
-    title, history: [], vars: {}, input: '', notes: '', last: 'calculate',
-    graph: { functions: ['', '', ''], drafts: ['', '', ''], index: 0, cx: 0, cy: 0, width: 20 },
+    title, history: [], vars: {}, ratios:{}, input: '', notes: '', last: 'calculate', sheet:emptySheet(),
+    graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, cx:0, cy:0, width:20, height:0,
+      stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0 },
     geometry: {type: 0, input: ''}, stats: {input: ''}, science: {type: 0, input: ''},
     tableStart: -3, tableStep: 1, modified: Date.now(),
+    data: {input:'',points:[]}, program: {source:'',output:''},
   };
 }
 export function blankWorkspace() {
   return {
-    version: 2, screen: 'home', active: 0, documents: [newSheet()],
-    settings: { degrees: false, digits: 10, white: false, sound: false },
+    version: 3, screen: 'home', active: 0, current: 0, documents: [newSheet()],
+    settings: { ...settingsFor(), white:true, sound:false, brightness:100 },
   };
 }
 
@@ -21,35 +27,174 @@ const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const string = (value, max = 240) => typeof value === 'string' ? value.slice(0,max) : '';
 const index = (value, max) => Number.isInteger(value) && value >= 0 && value < max ? value : 0;
 
-// Validate backups before mutating the current workspace. Reconstruct only
-// expected fields. Restoring a workspace can never import executable images.
+// Named documents have problem-scoped variables. A pane contains only the
+// application data. Scratchpad remains a single, separate, fast-switching sheet.
+export const paneCounts=[0,1,2,2,3,3,3,3,4];
+const validApp=name=>pages.includes(name) && !['home','sorter'].includes(name);
+
+function settingsFor(s={}) {
+  return {
+    degrees:s?.degrees===true && !s.gradians,gradians:s?.gradians===true,
+    digits:Number.isInteger(s?.digits) && s.digits>=0 && s.digits<=14 ? s.digits:10,
+    fixed:Number.isInteger(s?.fixed) && s.fixed>=0 && s.fixed<=12 ? s.fixed:null,
+    exponent:['scientific','engineering'].includes(s?.exponent)?s.exponent:'normal',
+    mode:s?.mode==='approximate'?'approximate':'auto',
+  };
+}
+
+export function newPane(last='blank') {
+  const {title,modified,vars,ratios,...pane}=newSheet();
+  pane.last=last;
+  return pane;
+}
+export function newPage(app='blank') {
+  return {layout:1,active:0,x:50,y:50,panes:[newPane(app)]};
+}
+export function newProblem() {
+  return {name:'',page:0,vars:{},ratios:{},pages:[newPage()]};
+}
+export function newBook(title,settings,source) {
+  const problem=newProblem();
+  const book={title,modified:Date.now(),settings:settingsFor(settings),problem:0,problems:[problem]};
+  if (source) {
+    // Give each previously used application a separate page when migrating a
+    // 2.x document or when saving Scratchpad as a named document.
+    const old=structuredClone(source);
+    book.modified=old.modified;
+    problem.vars=old.vars;
+    problem.ratios=old.ratios;
+    const apps=[];
+    const add=(app,used)=>{ if (used || old.last===app) apps.push(app); };
+    add('calculate',old.history.length || old.input);
+    add(old.last==='table'?'table':'graph',old.graph.functions.some(Boolean) || old.graph.drafts.some(Boolean));
+    add('geometry',old.geometry.input || old.geometry.type);
+    add('sheet',old.sheet.input || Object.keys(old.sheet.cells).length);
+    add('stats',old.stats.input);
+    add('notes',old.notes);
+    add('science',old.science.input || old.science.type);
+    add('data',old.data.input || old.data.points.length);
+    add('program',old.program.source);
+    problem.pages=apps.map(app=>{
+      const page=newPage(app), pane=page.panes[0];
+      const keys=app==='calculate'?['history','input']:['graph','table'].includes(app)?['graph','tableStart','tableStep']:[app];
+      for (const key of keys) pane[key]=old[key];
+      return page;
+    });
+    if (!problem.pages.length) problem.pages.push(newPage());
+    problem.page=Math.max(0,apps.indexOf(old.last));
+  }
+  return book;
+}
+export function currentProblem(book) { return book.problems?.[book.problem]; }
+export function currentPage(book) {
+  const problem=currentProblem(book);
+  return problem?.pages[problem.page];
+}
+export function activeSheet(book) {
+  const page=currentPage(book);
+  return page?.panes[page.active] ?? book;
+}
+export function changeLayout(problem,layout) {
+  const page=problem.pages[problem.page], count=paneCounts[layout];
+  if (!count) throw Error('Select a layout.');
+  const extra=page.panes.slice(count).filter(pane=>pane.last!=='blank');
+  if (extra.length+problem.pages.length>50) throw Error('Move or remove pages first. Each problem can hold 50 pages.');
+  // Changing a layout must never silently discard work.
+  if (extra.length) problem.pages.splice(problem.page+1,0,...extra.map(pane=>({...newPage(),panes:[pane]})));
+  while (page.panes.length<count) page.panes.push(newPane());
+  page.panes.length=count;
+  page.layout=layout;
+  page.x=page.y=50;
+  page.active=Math.min(page.active,count-1);
+  return extra.length;
+}
+function readVariables(item) {
+  const vars={}, ratios={};
+  for (const [name,value] of Object.entries(item.vars ?? {})) {
+    if (/^[a-z]$/.test(name) && Number.isFinite(value)) {
+      vars[name]=value;
+      const exact = item.ratios?.[name];
+      if (validRatio(exact) && numeric(exact)===value) ratios[name]=exact;
+    }
+  }
+  return {vars,ratios};
+}
+function readPage(page) {
+  if (!page || !Number.isInteger(page.layout) || !paneCounts[page.layout] ||
+      !Array.isArray(page.panes) || page.panes.length!==paneCounts[page.layout]) {
+    throw Error('A page in the document is incomplete.');
+  }
+  return {
+    active:index(page.active,page.panes.length),layout:page.layout,
+    x:clamp(finite(page.x,50),25,75),y:clamp(finite(page.y,50),25,75),
+    panes:page.panes.map(item=>readPane(item,true)),
+  };
+}
+function readBook(item,i,settings) {
+  if (!item || !Array.isArray(item.problems) || !item.problems.length || item.problems.length>30) {
+    throw Error('This document needs between 1 and 30 problems.');
+  }
+  return {
+    ...(item.draft===true?{draft:true}:{}),
+    title:string(item.title,42).trim() || 'Document '+i,modified:finite(item.modified,Date.now()),
+    settings:settingsFor(item.settings ?? settings),problem:index(item.problem,item.problems.length),
+    problems:item.problems.map(p=>{
+      if (!p || !Array.isArray(p.pages) || !p.pages.length || p.pages.length>50) {
+        throw Error('Each problem needs between 1 and 50 pages.');
+      }
+      return {name:string(p.name,42),page:index(p.page,p.pages.length),...readVariables(p),pages:p.pages.map(readPage)};
+    }),
+  };
+}
+
+// Validate the complete backup before modifying a saved profile. Keep unknown
+// keys (especially personal firmware) out of the new workspace.
 export function restore(raw) {
-  const result = blankWorkspace();
-  if (raw?.version !== 2 || !Array.isArray(raw.documents) || !raw.documents.length || raw.documents.length > 51) {
+  const result=blankWorkspace();
+  if (![2,3].includes(raw?.version) || !Array.isArray(raw.documents) || !raw.documents.length || raw.documents.length>51) {
     throw Error('Choose a Firebird workspace backup from this version.');
   }
-  const settings = raw.settings ?? {};
-  result.settings = {
-    degrees: settings.degrees === true, white: settings.white === true, sound: settings.sound === true,
-    digits: [6,8,10,12,14].includes(settings.digits) ? settings.digits : 10,
-  };
-  result.screen = pages.includes(raw.screen) ? raw.screen : 'home';
-  result.active = index(raw.active, raw.documents.length);
-  result.documents = raw.documents.map((item,i) => {
+  result.settings={...settingsFor(raw.settings),white:raw.version===2 || raw.settings?.white!==false,sound:raw.settings?.sound===true,
+    brightness:clamp(Math.round(finite(raw.settings?.brightness,100)/10)*10,40,120)};
+  result.active=index(raw.active,raw.documents.length);
+  result.current=result.active || index(raw.current,raw.documents.length);
+  result.documents=raw.documents.map((item,i)=>{
+    if (!i) return readPane(item,false);
+    if (raw.version===2) return newBook(string(item?.title,42).trim() || 'Document '+i,result.settings,readPane(item,false));
+    return readBook(item,i,result.settings);
+  });
+  const sheet=activeSheet(result.documents[result.active]);
+  result.screen=raw.screen==='home' || !pages.includes(raw.screen)?'home':
+    raw.screen==='sorter' && result.active?'sorter':sheet.last;
+  return result;
+}
+function readPane(item,named) {
     if (!item || !Array.isArray(item.history) || !item.graph) throw Error('The document is incomplete.');
-    const doc = newSheet(i ? string(item.title, 42).trim() || 'Document ' + i : 'Scratchpad');
-    doc.modified = finite(item.modified, Date.now());
-    doc.input = string(item.input);
-    doc.last = pages.slice(1).includes(item.last) ? item.last : 'calculate';
-    doc.history = item.history.slice(-120).filter(row => row && typeof row.q === 'string' && Number.isFinite(row.v))
-      .map(row => ({q:string(row.q),v:row.v}));
-    for (const [name,value] of Object.entries(item.vars ?? {})) {
-      if (/^[a-z]$/.test(name) && Number.isFinite(value)) doc.vars[name] = value;
+    const doc = named ? newPane():newSheet();
+    if (!named) {
+      doc.modified = finite(item.modified, Date.now());
+      Object.assign(doc,readVariables(item));
     }
+    doc.input = string(item.input);
+    doc.last = validApp(item.last) && (named || item.last!=='blank') ? item.last : 'calculate';
+    doc.history = item.history.slice(-120).filter(row => row && typeof row.q === 'string' && Number.isFinite(row.v))
+      .map(row => ({q:string(row.q),v:row.v,...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})}));
+    doc.program.source=string(item.program?.source,12000);
+    doc.program.output=string(item.program?.output,6000);
+    doc.data.input=string(item.data?.input);
+    if (Array.isArray(item.data?.points)) doc.data.points=item.data.points.slice(0,300).filter(Number.isFinite);
     doc.notes = string(item.notes, 12000);
-    doc.graph.index = index(item.graph.index, 3);
+    doc.sheet = readSheet(item.sheet);
+    const count=clamp(Math.max(3,...['functions','drafts'].map(field=>Array.isArray(item.graph[field])?item.graph[field].length:0)),3,maxCurves);
+    doc.graph.index=index(item.graph.index,count);
+    for (const key of ['axes','labels','entry']) doc.graph[key]=item.graph[key]!==false;
+    for (const key of ['grid','split']) doc.graph[key]=item.graph[key]===true;
+    for (const key of ['height','stepX','stepY','traceStep']) {
+      const value=finite(item.graph[key],0);
+      doc.graph[key]=value>0?clamp(value,1e-7,1e9):0;
+    }
     for (const field of ['functions','drafts']) {
-      for (let j = 0; j < 3; ++j) doc.graph[field][j] = string(item.graph[field]?.[j]);
+      for (let j = 0; j < count; ++j) doc.graph[field][j] = string(item.graph[field]?.[j]);
     }
     for (const axis of ['cx','cy']) doc.graph[axis] = clamp(finite(item.graph[axis], 0),-1e10,1e10);
     doc.graph.width = clamp(finite(item.graph.width,20), 1e-5, 1e9);
@@ -59,19 +204,41 @@ export function restore(raw) {
     doc.tableStart = clamp(finite(item.tableStart,-3),-1e12,1e12);
     doc.tableStep = clamp(finite(item.tableStep,1),1e-6,1e8);
     return doc;
-  });
-  return result;
 }
 export function clamp(x,lo,hi) { return Math.min(hi,Math.max(lo,x)); }
 export function format(value, digits=10) {
   if (!Number.isFinite(value)) return '—';
-  return String(Number(value.toPrecision(digits))).replaceAll('-', '−');
+  const settings=typeof digits==='object'?digits:{digits};
+  const significant=settings.digits || 12;
+  const stringify=n=>settings.fixed==null ? String(Number(n.toPrecision(significant))) : n.toFixed(settings.fixed);
+  if (settings.exponent==='engineering' || settings.exponent==='scientific') {
+    const step=settings.exponent==='engineering'?3:1;
+    const [number,power]=value.toExponential(15).split('e');
+    let exponent=Math.floor(Number(power)/step)*step;
+    let mantissa=stringify(Number(number)*10**(Number(power)-exponent));
+    if (Math.abs(Number(mantissa))>=10**step) {
+      mantissa=stringify(Number(mantissa)/10**step);
+      exponent+=step;
+    }
+    return (mantissa+'ᴇ'+exponent).replaceAll('-','−');
+  }
+  return stringify(value).replaceAll('-', '−');
 }
 export function pretty(value) {
   return value.replaceAll('*','×').replaceAll('/','÷').replaceAll('-','−');
 }
-export function mathOptions(sheet, settings) {
-  return { ans: sheet.history.at(-1)?.v ?? 0, vars: sheet.vars, degrees: settings.degrees };
+// Only supply trailing closing parentheses. An extra ')' or incomplete
+// operator still reaches the ARM parser and produces its normal error.
+export function complete(value) {
+  let depth = 0;
+  for (const c of value) {
+    if (c==='(') depth++;
+    if (c===')' && --depth<0) return value;
+  }
+  return depth>0 && depth<=16 && value.length+depth<=240 ? value+')'.repeat(depth) : value;
+}
+export function mathOptions(sheet, settings, scope=sheet) {
+  return { ans: sheet.history.at(-1)?.v ?? 0, vars: scope.vars, degrees: settings.degrees, gradians:settings.gradians };
 }
 
 export function parseLine(source) {

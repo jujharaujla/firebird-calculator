@@ -1,5 +1,7 @@
 // Firmware never leaves this worker except for explicit local saves.
+import { readBinary } from './binary.js';
 import { boot, validateDocument } from './engine.js';
+import { prepareFlash, readUpdate } from './updates.js';
 
 let engine, loop, transfer, lastFrame = 0, visible = true, needsFlash = false;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -22,43 +24,50 @@ function tick() {
   }
 }
 
-async function importFile(file) {
+async function importFile({file,os=false}) {
   if (transfer) throw Error('Finish the current import first.');
-  validateDocument(file);
+  if (!engine || engine.calculate) throw Error('Start a personal calculator first.');
+  if (!os) validateDocument(file);
   const { f } = engine;
-  const path = '/' + file.name;
-  if (['/boot', '/session', '/flash'].includes(path)) throw Error('Invalid filename.');
-  f.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()), {canOwn: true});
+  const task={};
+  transfer=task;
+  let path, started=false;
   try {
-    if (!f.ccall('fb_import', 'number', ['string'], [path])) throw Error('Could not start the transfer.');
-    transfer = true;
+    const update=os ? await readUpdate(file,engine.product):null;
+    const bytes=os ? update.bytes:new Uint8Array(await readBinary(file));
+    if (task.cancel) throw Error('Transfer cancelled.');
+    path = os ? '/TI-Nspire.'+update.ext : '/'+file.name;
+    f.FS.writeFile(path,bytes,{canOwn:true});
+    started=f.ccall(os?'fb_send_os':'fb_import','number',['string'],[path]);
+    if (!started) throw Error('Could not start the transfer.');
     let percent = -1, deadline = 0;
-    while (transfer) {
+    while (!task.cancel) {
       const now = f._fb_progress();
       if (now === 100) {
         await wait(1200);
         return;
       }
-      if (now < 0) throw Error('The calculator rejected the document.');
+      if (now < 0) throw Error(os?'The calculator rejected the update.':'The calculator rejected the document.');
       if (now !== percent) {
         deadline = performance.now() + 60000;
         percent = now;
         postMessage({event: 'progress', data: now});
       }
-      if (performance.now() > deadline) throw Error('No response. Wait for the TI home screen and try again.');
+      if (performance.now() > deadline) throw Error('No response. Wait for the calculator to finish starting and try again.');
       await wait(125);
     }
     throw Error('Transfer cancelled.');
   } finally {
-    if (f._fb_progress() !== 100) f._fb_cancel();
+    if (started && f._fb_progress() !== 100) f._fb_cancel();
     transfer = false;
-    f.FS.unlink(path);
+    if (path && f.FS.analyzePath(path).exists) f.FS.unlink(path);
   }
 }
 
 async function command(op, data) {
   const f = engine?.f;
   switch (op) {
+    case 'prepare': return prepareFlash(data);
     case 'boot': {
       engine = await boot(data);
       if (!engine.calculate) {
@@ -76,7 +85,7 @@ async function command(op, data) {
     case 'touch': f._fb_touch(data.x, data.y, +data.contact, +data.down); break;
     case 'visibility': visible = data; break;
     case 'import': return importFile(data);
-    case 'cancel': transfer = false; break;
+    case 'cancel': if (transfer) transfer.cancel=true; break;
     case 'save': {
       if (transfer) throw Error('Wait for the transfer to finish.');
       const dirty = f._fb_save();
