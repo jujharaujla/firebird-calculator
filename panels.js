@@ -3,8 +3,11 @@ import { legacyKit } from './storage.js';
 import { modelName } from './emulator.js';
 import { Machine } from './machine.js';
 import { readUpdate } from './updates.js';
+import { importArtwork } from './resources.js';
+import { prepareArtwork, useArtwork, artworkLabel, hasSkin, usingSkin, toggleSkin } from './artwork.js';
 import { validatePair, validateDocument, MiB } from './engine.js';
 import { blankWorkspace, newBook, restore, pretty } from './workspace.js';
+import { browse, saveAs } from './library.js';
 import { analyze, tools } from './analysis.js';
 import { coord } from './plot.js';
 
@@ -211,6 +214,7 @@ export class Panels {
       <p>Calculator &nbsp; ${escape($('model-label').textContent)}</p>
       <p>System &nbsp; ${escape($('mode').textContent)}</p>
       <p>Display &nbsp; 320 × 240</p>
+      ${artworkLabel()?`<p>Artwork &nbsp; ${usingSkin()?artworkLabel():'Original icons'}</p>`:''}
       <p>Documents &nbsp; ${count}</p>
       <p>Login &nbsp; ${escape(emu.storage.profile.name)}</p>
       <p>Storage &nbsp; ${emu.storage.available?'This browser':'Temporary'}</p>
@@ -218,7 +222,8 @@ export class Panels {
   }
   resetSettings() {
     const {emu}=this;
-    return confirm('Restore Factory Defaults','Reset display and calculation preferences for new documents, Scratchpad and the current document? Your work will remain saved.','Restore',()=>{
+    return confirm('Restore Factory Defaults','Reset display and calculation preferences for new documents, Scratchpad and the current document? Your work will remain saved.','Restore',async()=>{
+      await toggleSkin(emu.storage,false);
       const defaults=blankWorkspace().settings;
       Object.assign(emu.work.settings,defaults);
       if (emu.work.active) emu.calc.book.settings=newBook('',defaults).settings;
@@ -231,13 +236,15 @@ export class Panels {
     const device=emu.work.settings;
     dialog('Handheld Setup',`<form class="panel-form" data-panel="device">
       <label>Faceplate<select name="face">
-        <option value="white" ${device.white?'selected':''}>White &amp; blue</option>
-        <option value="dark" ${device.white?'':'selected'}>Charcoal &amp; blue</option></select></label>
+        <option value="white" ${device.white && !usingSkin()?'selected':''}>White &amp; blue</option>
+        <option value="dark" ${!device.white && !usingSkin()?'selected':''}>Charcoal &amp; blue</option>
+        ${hasSkin()?`<option value="original" ${usingSkin()?'selected':''}>${artworkLabel()}</option>`:''}</select></label>
       <label>Brightness<select name="brightness">${Array.from({length:9},(_,i)=>40+10*i).map(n=>`<option value="${n}" ${n===device.brightness?'selected':''}>${n}%</option>`).join('')}</select></label>
       ${check('sound','Key click',device.sound?'checked':'')}
       <div class="row">${btn('status','Status','link')}${btn('firmware','Firmware','link')}${submit('OK')}${btn('cancel','Cancel')}</div>
-      </form>`,data=>{
-        Object.assign(device,{white:data.get('face')==='white',sound:data.has('sound'),brightness:+data.get('brightness')});
+      </form>`,async data=>{
+        await toggleSkin(emu.storage,data.get('face')==='original');
+        Object.assign(device,{white:data.get('face')==='original'?device.white:data.get('face')==='white',sound:data.has('sound'),brightness:+data.get('brightness')});
         emu.applyDevice(); emu.changed(); close();
       });
   }
@@ -281,7 +288,8 @@ export class Panels {
       ${kit?row('resume','save','Saved TI-Nspire '+modelName(kit.product),kit.size/MiB+' MiB · Resume this browser’s saved calculator',on&&personal):''}
       ${kit?`<div class="row">${btn('cold','Cold boot')}${btn('flash-export','Export flash')}</div>`:''}
       ${row('setup','upload',kit?'Replace firmware':'Use my firmware','Choose a matching Boot1 ROM and prepared flash.')}
-      ${row('os-update','upload','CX II OS update','Check an update, prepare flash or send it to the calculator.')}
+      ${row('os-update','upload','CX II OS update','Use original artwork, prepare flash or send an update.')}
+      ${artworkLabel()?row('clear-artwork','trash','Remove display artwork',artworkLabel()+' · Return to the standard display.'):''}
       ${kit?.backup?row('restore-flash','save','Restore previous flash',new Date(kit.backup).toLocaleString()):''}
       ${kit ? btn('remove-kit','Remove saved firmware','link delete') : ''}
       <p>The built-in calculator uses original ARM software. A compatible TI OS is required for .tns documents. All firmware stays in your browser.</p>
@@ -291,6 +299,7 @@ export class Panels {
     dialog('CX II OS update',`<form>
       <label>Original TI update<input id="os-update" name="update" type="file" accept=".tco2,.tcc2,.tct2" required></label>
       <p>Select .tco2 for CX II, .tcc2 for CX II CAS or .tct2 for CX II-T. The file stays on this device.</p>
+      <p>Version 6.4.0.74 also lets you use original display artwork without starting the OS.</p>
       <div class="row">${btn('firmware','Back')}${submit('Check file')}</div></form>`,
       async data=>{
         const file=data.get('update');
@@ -298,17 +307,21 @@ export class Panels {
         this.updateOptions(file,update);
       });
   }
-  updateOptions(file,{family,version,base,ext,bootloader,installer}) {
+  updateOptions(file,update) {
+    const {family,version,base,ext,bootloader,installer,resources,embedded}=update;
     const {emu}=this;
     const model=modelName(family<<4);
     const matching=emu.on && emu.personal && emu.kit?.product>>4===family;
     const host=dialog('TI-Nspire '+model,`<p><strong>OS ${version} · .${ext}</strong><br>Minimum version in file ${base}</p>
+      ${resources && embedded ? '<button type="button" class="primary" id="artwork">Use display artwork…</button>':''}
       ${matching ? '<button type="button" class="primary" id="send-os">Send original update</button>':
         `<p>Start matching ${model} firmware to send this update.</p>`}
       ${bootloader && installer ? '<button type="button" class="secondary" id="prepare">Prepare new flash…</button>':''}
-      <p>Package structure and checksums match. The calculator checks authenticity. A separate Boot1 ROM is required.</p>
+      <p>Package structure and checksums match. The calculator checks authenticity. Starting the OS requires a separate Boot1 ROM.</p>
       ${btn('os-update','Choose another file','link')}`);
     const prepare=host.querySelector('#prepare'), send=host.querySelector('#send-os');
+    const artwork=host.querySelector('#artwork');
+    if (artwork) artwork.onclick=()=>this.artwork(update);
     if (prepare) prepare.onclick=()=>this.prepare(file,model);
     if (send) send.onclick=()=>dialog('Send OS '+version+'?',`<form>
       <p>Send the original file to the running ${model} when it is ready for an update. Leave this tab open through installation.</p>
@@ -317,6 +330,32 @@ export class Panels {
       <div class="row">${btn('cancel','Cancel')}${submit('Send update')}</div></form>`,async()=>{
         await this.transfer(file,true);
       });
+  }
+  artwork(update) {
+    const {emu,storage}=this;
+    const model=update.family===28?'CX CAS':'CX';
+    dialog('Display Artwork',`<form data-panel="artwork">
+      <label>Display<select name="appearance">
+        <option value="case">Original ${model} skin and icons</option>
+        <option value="icons">CX II shell with original icons</option>
+      </select></label>
+      <p>This update includes a ${model} skin. Artwork changes the appearance only. Your calculator engine stays the same.</p>
+      ${storage.available?check('remember','Save artwork with this profile','checked'):'<p>Temporary session</p>'}
+      ${check('agree',`I have permission to use this artwork and agree to the ${terms}.`,'required')}
+      <div class="row">${btn('cancel','Cancel')}${submit('Apply')}</div></form>`,async data=>{
+        const bytes=await importArtwork(update,data.has('appearance') && data.get('appearance')==='case');
+        const next=await prepareArtwork(bytes);
+        if (storage.available) await storage.save({artwork:data.has('remember')?bytes:null});
+        useArtwork(next);
+        close();
+        if (emu.on && !emu.personal) emu.calc.render();
+      });
+  }
+  async clearArtwork() {
+    if (this.storage.available) await this.storage.save({artwork:null});
+    useArtwork(null);
+    close();
+    if (this.emu.on && !this.emu.personal) this.emu.calc.render();
   }
   prepare(file,model) {
     if (!this.storage.available) return this.profile();
@@ -409,60 +448,9 @@ export class Panels {
   documents(recent=false) {
     const {emu} = this;
     if (emu.personal && emu.on) return this.personalDocuments();
-    const entries = emu.work.documents.map((doc,i)=>({doc,i}));
-    if (recent) entries.sort((a,b)=>b.doc.modified-a.doc.modified);
-    dialog(recent?'Recent documents':'Documents',`
-      <div class="row">${btn('new',icon('plus')+'New document','primary')}${btn('copy','Save a copy')}</div>
-      <div class="stack">${entries.map(({doc,i})=>`<div class="row compact">
-        ${row('open:'+i,i?'folder':'home',doc.title,i?new Date(doc.modified).toLocaleDateString():'Built-in workspace',i===emu.work.active)}
-        ${i ? `<button class="icon-button" aria-label="Delete ${escape(doc.title)}" data-action="delete:${i}">${icon('trash')}</button>` : ''}
-      </div>`).join('')}</div>
-      ${emu.work.active?btn('rename','Rename current document','link'):''}
-      <hr class="rule">
-      ${row('storage','save','Storage & backups')}
-      ${row('firmware','upload','Import .tns with personal firmware')}`);
+    return browse(emu,recent);
   }
-  editDocument(kind) {
-    const {emu} = this;
-    const {documents,active} = emu.work;
-    const copy = kind === 'copy' || (kind === 'rename' && active === 0);
-    const rename = !copy && (kind === 'rename' || kind === 'name-draft');
-    const title = kind==='name-draft'?'Save As…':rename?'Rename document':copy?'Save a copy':'New document';
-    const base = rename ? documents[active].title : copy ? (documents[active].title+' copy').slice(0,42) : 'Document '+documents.length;
-    dialog(title,`<form>
-      <label>Document name<input name="title" required value="${escape(base)}" maxlength="42" autofocus></label>
-      <p>Calculations, functions, variables and notes are saved together on this browser.</p>
-      ${submit(kind==='name-draft'?'Save':rename?'Rename':copy?'Save copy':'Create document')}
-    </form>`,data=>{
-      const title = data.get('title').trim();
-      if (!title) throw Error('Enter a name.');
-      if (!rename && documents.length >= 51) throw Error('The workspace is full. Remove an old document first.');
-      if (rename) { documents[active].title=title; delete documents[active].draft; }
-      else {
-        const doc = copy && active ? structuredClone(documents[active]) :
-          newBook(title,emu.calc.settings,copy?documents[active]:null);
-        doc.title = title;
-        delete doc.draft;
-        documents.push(doc);
-        emu.work.active = documents.length-1;
-      }
-      close();
-      emu.calc.documents.open();
-    });
-    $('dialog').querySelector('input').select();
-  }
-  deleteDocument(i) {
-    const {emu} = this;
-    if (!i || !emu.work.documents[i]) return;
-    confirm('Delete document?', `Permanently delete <strong>${escape(emu.work.documents[i].title)}</strong> and all its pages from this profile?`,'Delete',()=>{
-      emu.work.documents.splice(i,1);
-      if (emu.work.active === i) emu.work.active = 0;
-      else if (emu.work.active > i) --emu.work.active;
-      if (emu.work.current===i) emu.work.current=emu.work.active || Math.max(0,emu.work.documents.length-1);
-      else if (emu.work.current>i) --emu.work.current;
-      emu.calc.show('home');
-    },'danger');
-  }
+  editDocument(kind) { return saveAs(this.emu,kind); }
   clearHistory() {
     confirm('Clear history?', 'Remove the calculations on this sheet. Stored variables will stay in place.', 'Clear history',()=>{
       this.emu.calc.doc.history = [];
@@ -482,6 +470,7 @@ export class Panels {
         <div><h3>Analyze a curve</h3><p>Use <strong>menu → 6</strong>, then move with the arrows and Enter to set bounds. The small graph icon also lets you enter bounds to estimate a zero, extremum, intersection, derivative or integral. Use a continuous interval and verify results. Esc clears the marker.</p></div>
         <div><h3>Lists &amp; Spreadsheet</h3><p>Tap the grid tile on Home. Enter numbers in A1 and A2. In B1, try <strong>=sum(A1:A2)</strong>. Tap the cell name to edit, Enter to save, or Esc to discard an edit. Menu opens column statistics and CSV export.</p></div>
         <div><h3>Use the keys</h3><p>Press ctrl once, then the key under a blue label. For √, press ctrl then x². Use the touchpad arrows and center key to select menu items.</p></div>
+        <div><h3>Original artwork</h3><p>Choose CX II OS update in the model menu. Check your authorized 6.4.0.74 update and select Use display artwork. You can use its icons with the CX II shell or its original CX or CX CAS skin. The engine stays the same.</p></div>
         <div><h3>Open TI documents</h3><p>In the model menu, choose your own compatible firmware. After it boots, use Documents to send a .tns file. The built-in software supports numeric math and graphing, without TI OS or symbolic CAS.</p></div>
       </div>
       ${row('shortcuts','keyboard','Keyboard shortcuts')}

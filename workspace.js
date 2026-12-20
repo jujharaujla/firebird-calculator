@@ -18,7 +18,7 @@ export function newSheet(title = 'Scratchpad') {
 }
 export function blankWorkspace() {
   return {
-    version: 3, screen: 'home', active: 0, current: 0, documents: [newSheet()],
+    version: 3, screen: 'home', active: 0, current: 0, documents: [newSheet()], folders: [],
     settings: { ...settingsFor(), white:true, sound:false, brightness:100 },
   };
 }
@@ -108,6 +108,24 @@ export function changeLayout(problem,layout) {
   page.active=Math.min(page.active,count-1);
   return extra.length;
 }
+// Pages in one problem already share a scope. Only rearrange the actual
+// panes so formulas, calculation history and even unsubmitted edits survive.
+export function groupPages(problem,split=false) {
+  const {page:i,pages}=problem;
+  const page=pages[i];
+  if (split) {
+    if (page.panes.length<2) throw Error('Select a page with more than one application.');
+    if (pages.length+page.panes.length-1>50) throw Error('Free space in this problem before ungrouping.');
+    pages.splice(i,1,...page.panes.map(pane=>({...newPage(),panes:[pane]})));
+    problem.page+=page.active;
+    return;
+  }
+  const next=pages[i+1];
+  if (!next) throw Error('Choose a page with another page after it in this problem.');
+  const panes=page.panes.concat(next.panes);
+  if (panes.length>4) throw Error('A group can contain up to four applications.');
+  pages.splice(i,2,{...newPage(),layout:[0,1,2,4,8][panes.length],panes,active:page.active});
+}
 function readVariables(item) {
   const vars={}, ratios={};
   for (const [name,value] of Object.entries(item.vars ?? {})) {
@@ -136,6 +154,7 @@ function readBook(item,i,settings) {
   }
   return {
     ...(item.draft===true?{draft:true}:{}),
+    ...(item.folder ? {folder:item.folder}:{}),
     title:string(item.title,42).trim() || 'Document '+i,modified:finite(item.modified,Date.now()),
     settings:settingsFor(item.settings ?? settings),problem:index(item.problem,item.problems.length),
     problems:item.problems.map(p=>{
@@ -158,9 +177,19 @@ export function restore(raw) {
     brightness:clamp(Math.round(finite(raw.settings?.brightness,100)/10)*10,40,120)};
   result.active=index(raw.active,raw.documents.length);
   result.current=result.active || index(raw.current,raw.documents.length);
+  if (raw.version===3 && raw.folders!==undefined) {
+    const names=raw.folders;
+    if (!Array.isArray(names) || names.length>50 ||
+        names.some(x=>typeof x!=='string' || !x || x.trim()!==x || x.length>42 || /[\x00-\x1f]/.test(x)) ||
+        new Set(names.map(x=>x.toLowerCase())).size!==names.length) {
+      throw Error('The folder list is invalid.');
+    }
+    result.folders=names.slice();
+  }
   result.documents=raw.documents.map((item,i)=>{
     if (!i) return readPane(item,false);
     if (raw.version===2) return newBook(string(item?.title,42).trim() || 'Document '+i,result.settings,readPane(item,false));
+    if (item?.folder && !result.folders.includes(item.folder)) throw Error('A document refers to a missing folder.');
     return readBook(item,i,result.settings);
   });
   const sheet=activeSheet(result.documents[result.active]);

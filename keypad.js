@@ -173,14 +173,14 @@ export function mountKeypad({ press, release, move, personal }) {
   document.addEventListener('keydown', event => {
     if ($('dialog').open || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey) return;
     const inNotes=event.target.id==='notes';
-    const shortcut=inNotes && (event.ctrlKey && ['s','i','n','Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) ||
+    const shortcut=inNotes && (event.ctrlKey && ['s','i','n','o','w','Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) ||
       /^F[1-6]$/.test(event.key));
     if (!shortcut && event.target.matches('input,textarea,select,[contenteditable]')) return;
     if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.math-field,#grid,#plot')) return;
     if (event.target.matches('button,a') && (event.key === 'Enter' || event.key === ' ')) return;
     const k = aliases[event.key] ?? (event.key.length === 1 ? event.key.toLowerCase() : event.key);
     if (!elements.has(k) && !['!','%','_','?',':','"','[',']','{','}','sqrt'].includes(k)) return;
-    if (event.ctrlKey && !personal() && !['Control','s','Backspace','Home','Escape','z','Enter','doc','i','n','g','t','k','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/'].includes(k)) return;
+    if (event.ctrlKey && !personal() && !['Control','s','Backspace','Home','Escape','z','Enter','doc','i','n','o','w','g','t','k','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/'].includes(k)) return;
     event.preventDefault();
     if (!event.repeat) down(event.code || k,k,event);
   });

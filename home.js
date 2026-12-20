@@ -1,4 +1,5 @@
 import {icon} from './ui.js';
+import {personalIcon,glyph,battery} from './artwork.js';
 
 // Each square is 34 pixels on a 320 × 240 display. The same symbols
 // appear beside applications in Insert and on a new page.
@@ -15,7 +16,9 @@ const tiles = [
 ];
 export const actions = ['calculate','graph','new','browse','recent','current','settings-menu',...tiles.slice(0,7).map(([action])=>action)];
 
-export function appIcon(i) {
+export function appIcon(i,large=false) {
+  const src=personalIcon(i,large);
+  if (src) return `<img class="app-icon" src="${src}" alt="" draggable="false">`;
   const [, ,color,shape]=tiles[i];
   return `<svg class="app-icon" aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="2">
     <rect width="36" height="36" rx="4.5" fill="${color}" stroke="none"/>${shape}</svg>`;
@@ -27,7 +30,7 @@ function option(index, shortcut, name, selected) {
 
 export function home(selected = 0) {
   return `<div class="desktop">
-    <div class="lcd-bar" aria-label="Home">${icon('home')}<i class="battery"></i></div>
+    <div class="lcd-bar" aria-label="Home">${glyph('home',icon('home'))}${battery()}</div>
     <div class="home-menu">
       <div><h2>Scratchpad</h2>${option(0,'A','Calculate',selected)}${option(1,'B','Graph',selected)}</div>
       <div><h2>Documents</h2>
@@ -35,7 +38,7 @@ export function home(selected = 0) {
       </div>
     </div>
     <div class="app-strip">${tiles.slice(0,7).map(([,title],i) =>
-      `<button class="app-tile ${selected === i+7 ? 'highlight':''}" data-home="${i+7}" title="${title}" aria-label="${title}">${appIcon(i)}</button>`).join('')}</div>
+      `<button class="app-tile ${selected === i+7 ? 'highlight':''}" data-home="${i+7}" title="${title}" aria-label="${title}">${appIcon(i,true)}</button>`).join('')}</div>
   </div>`;
 }
 

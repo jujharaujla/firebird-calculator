@@ -346,3 +346,36 @@ body.white #screen { box-shadow:0 0 0 .23cqw #191a1c,inset 0 .2cqw .3cqw #0003; 
   }
   body.wide .display-frame { width:calc(173cqw - 14px); right:calc(100% + 14px); }
 }
+
+/* The optional visitor-provided skin has its own measured coordinate system.
+   Continue using the same focusable keys and LCD in normal and wide views. */
+#display img.app-icon { width:100%;height:100%;object-fit:contain; }
+#display .lcd-popup .menu-symbol img.app-icon {width:5cqw;height:5cqw;}
+.device .face.personal-art {
+  padding:0; background:var(--personal-case) center bottom/100% auto no-repeat;
+  box-shadow:none; border-radius:0; height:var(--case-height);
+}
+.personal-art::before,.personal-art::after,.personal-art .badge,.personal-art #keypad *::before,
+.personal-art #keypad *::after,.personal-art .pad-outer > :not(.pad),.personal-art #keypad button > * {display:none;}
+.personal-art #keypad {
+  position:absolute; bottom:0;left:0;width:100%;height:var(--case-height);padding:0;
+  pointer-events:none;
+}
+.personal-art #keypad div:not(.pad) {display:contents;}
+.personal-art #keypad .key,.personal-art #keypad .pad {
+  position:absolute;pointer-events:auto;margin:0;padding:0;min-height:0;min-width:0;
+  border:none;box-shadow:none;transform:none;filter:none;background:none;border-radius:1cqw;
+}
+.personal-art #keypad .pad button {border:0;box-shadow:none;}
+.personal-art #keypad .pad .select {width:26%;height:34%;}
+body:not(.wide) .device:has(.personal-art) {width:96%;margin-inline:auto;}
+.personal-art #keypad button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 .45cqw #6cc7ffb0;background:#43abff21;}
+.personal-art #keypad button:is(.latched,.pressed,:active) {background:#009de594;box-shadow:inset 0 0 0 .48cqw #6cd5ff;}
+body:not(.wide) .personal-art .display-frame {position:absolute;top:var(--lcd-top);left:var(--lcd-left);width:var(--lcd-width);}
+body:not(.wide) .personal-art #screen {width:100%;margin:0;border-radius:0;box-shadow:0 0 0 .25cqw #161616;}
+body.wide .device .face.personal-art {height:140cqw;}
+@media (max-width:809px) and (min-height:501px), (max-width:559px) {
+  body.wide .device .face.personal-art {height:217cqw;background-size:100% var(--case-height);}
+  body.wide .personal-art .display-frame {position:relative;z-index:1;padding:3cqw 3.5cqw;background:#151619;}
+  body.wide .personal-art #screen {width:100%;margin:0;}
+}

@@ -1,5 +1,6 @@
 import { $, icon, escape, notice, download } from './ui.js';
 import { home, actions, navigate, appIcon } from './home.js';
+import { glyph, battery } from './artwork.js';
 import { pages, titles, shapes, conversions, toolResults, clamp, format, pretty, complete, graphColors,
          parseLine, mathOptions, activeSheet, currentProblem } from './workspace.js';
 import { Documents } from './documents.js';
@@ -31,8 +32,18 @@ const button = (code,label,title='') => `<button data-cmd="${code}" ${title ? `a
 const menuIcons={
   doc:['save','context','folder','plus','template','restart','settings','user','lock'],
   menu:['context','template','graph','book','scratch','folder','graph','settings','help'],
-  file:['plus','folder','save','save','context','restart','download','settings'],
+  file:['plus','folder','close','save','save','restart','download','settings','context'],
 };
+const systemIcons={
+  doc:['doc','edit','view','insert','layout','refresh','settings','login'],
+  file:['insert','folder','closeDark','save','saveAs','refresh',null,'settings','rename'],
+  layout:['layout','layout','view','refresh','trash','trash'],
+};
+const layoutPaths=['','M8 1V15','M1 8H15','M8 1V15 M8 8H15','M8 1V15 M1 8H8',
+  'M1 8H15 M8 8V15','M1 8H15 M8 1V8','M1 8H15 M8 1V15'];
+function layoutSymbol(i) {
+  return glyph(i,`<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#f7f7f7" stroke="#222" d="M1 1H15V15H1Z"/><path fill="none" stroke="#2472c4" d="${layoutPaths[i]}"/></svg>`);
+}
 function popupHTML(p,depth=0) {
   if (p.kind==='template') return `<div class="lcd-popup" data-menu="template"><h3>${escape(templates[p.index][0])}</h3>${gallery(p.index)}</div>`;
   const ancestor=p.parent?popupHTML(p.parent,depth+1):'';
@@ -40,7 +51,8 @@ function popupHTML(p,depth=0) {
   const heading=['doc','menu','var','catalog','type','sorter','trig'].includes(p.kind);
   const body=p.rows.map(([label,cmd],i)=>{
     const index=p.kind==='apps'?i:p.kind==='insert' && i>=2?i-2:-1;
-    const symbol=index>=0?appIcon(index):menuIcons[p.kind]?.[i]?icon(menuIcons[p.kind][i]):'';
+    const symbol=index>=0 ? appIcon(index) : p.kind==='layouts'?layoutSymbol(i):
+      glyph(systemIcons[p.kind]?.[i],menuIcons[p.kind]?.[i]?icon(menuIcons[p.kind][i]):'');
     const cmdKey=depth?'ancestor:'+depth+':'+i:'option:'+i;
     const key=i<9?i+1:p.kind==='insert'?String.fromCharCode(56+i):'';
     return `<button class="${p.index===i?'highlight':''}" data-cmd="${cmdKey}">
@@ -573,8 +585,10 @@ export class Calculator {
     if (ctrl && (k === 's' || k === 'scratch')) return this.action(this.book.draft?'name-draft':'save');
     if (ctrl && k === '.') return this.action('capture');
     if (ctrl && k==='n') return this.documents.create();
+    if (ctrl && k==='o') return this.action('browse');
+    if (ctrl && k==='w') return this.documents.command('close');
     if (ctrl && (k==='doc' || k==='i')) return this.documents.command('page');
-    if (ctrl && k==='ArrowUp') return this.documents.command('sorter');
+    if (ctrl && k==='ArrowUp') return this.page==='sorter'?this.action('browse'):this.documents.command('sorter');
     if (ctrl && this.work.active && k==='ArrowDown') return this.documents.open();
     if (ctrl && this.work.active && k==='Tab') return this.documents.cycle(shift);
     if (ctrl && this.work.active && horizontal(k)) return this.documents.move(delta(k));
@@ -693,13 +707,13 @@ export class Calculator {
   bar() {
     const scratch=!this.work.active, sorter=this.page==='sorter';
     const title=sorter?this.book.title:scratch?'Scratchpad':this.book.draft?'*Doc':this.book.title;
-    const tab=(target,label,symbol,active)=>`<button class="${active?'active':''}" data-cmd="${target}" aria-label="${label}">${icon(symbol)}</button>`;
+    const tab=(target,label,symbol,active)=>`<button class="${active?'active':''}" data-cmd="${target}" aria-label="${label}">${glyph(symbol,icon(symbol))}</button>`;
     const tabs=scratch?`<div class="lcd-tabs">${tab('calculate','Scratchpad Calculate','scratch',this.page==='calculate')}${tab('graph','Scratchpad Graph','graph',this.page!=='calculate')}</div>`:this.documents.tab();
     const count=scratch?0:Math.min(3,this.documents.problem.pages.length);
     return `<div class="lcd-bar app-bar${scratch?' scratch':''}" data-app="${this.page}" style="--tabs:${count}">
       ${sorter?'':tabs}<span>${escape(title)}</span>
       ${button('angle',this.settings.gradians?'GRAD':this.settings.degrees?'DEG':'RAD','Change angle mode')}
-      <i class="battery"></i>${button('home',icon('close'),'Close page')}
+      ${battery(scratch)}${button('home',glyph(scratch?'closeDark':'close',icon('close')),'Close page')}
     </div>`;
   }
   editor(hint) {

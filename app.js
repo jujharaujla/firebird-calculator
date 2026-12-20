@@ -37,7 +37,6 @@ async function run(cmd) {
     emu.calc.documents.open(index);
     return;
   }
-  if (cmd.startsWith('delete:')) return panels.deleteDocument(+cmd.slice(7));
   if (cmd.startsWith('column:')) {
     const list = cmd.slice(7);
     if (emu.work.active) {
@@ -129,6 +128,7 @@ async function run(cmd) {
     case 'resume': return activate('saved');
     case 'setup': return panels.setup();
     case 'os-update': return panels.update();
+    case 'clear-artwork': return panels.clearArtwork();
     case 'restore-flash': return confirm('Restore previous flash?',
       'Replace the current firmware and its documents with the copy saved just before the last OS transfer. This consumes that copy.',
       'Restore',()=>emu.restoreFlash(),'danger');

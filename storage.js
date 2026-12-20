@@ -256,7 +256,7 @@ export class Storage {
 
   async erase() {
     const { id } = this.profile;
-    const changes = ['workspace','kit','rom','flash','snapshot','mode','recovery'].map(file => [id + ':' + file, null]);
+    const changes = ['workspace','kit','rom','flash','snapshot','mode','recovery','artwork'].map(file => [id + ':' + file, null]);
     changes.push([rememberKey, null], ['profile:' + id, null]);
     await this.#commit(changes);
     cookie.remove('resume');

@@ -34,6 +34,9 @@
   line-height:1;
 }
 .lcd-bar > svg { width:5cqw; height:5cqw; }
+.resource-icon {width:5cqw;height:5cqw;object-fit:contain;flex:none;}
+.desktop .lcd-bar .resource-icon:last-child {margin-left:auto;}
+#display .lcd-tabs .resource-icon {width:7cqw;height:5.3cqw;}
 .battery {
   margin-left:auto;
   height:4.8cqw;

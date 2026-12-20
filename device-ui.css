@@ -139,3 +139,50 @@
 #transfer-bar span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #transfer-bar button { background:#eff5fa; color:#11253c; padding:1cqw 1.4cqw; border-radius:.5cqw; }
 #screen #notice.bad { background:#fff3ce; border:.34cqw solid #c18538; color:#6c2715; }
+
+/* File browser and Save As use the same row height and column dividers. */
+#screen #dialog:is([data-type=browser],[data-type=save-as],[data-type=file-menu]) {height:100%;}
+#dialog:is([data-type=browser],[data-type=save-as]) .dialog-head {border:0;}
+#dialog[data-type=browser] .dialog-head {margin:0;padding:0 0 0 1.25cqw;color:white;background:#303331;}
+#dialog[data-type=browser] .dialog-head h2 {font:4.8cqw/1 var(--type);}
+#dialog[data-type=browser] #close-dialog {color:white;}
+#dialog[data-type=browser] #dialog-body {padding:0;flex:1;overflow:hidden;}
+#dialog [data-panel=browser] {height:100%;display:flex;flex-direction:column;--columns:minmax(0,1fr) 18cqw;}
+#dialog .file-columns,#dialog button.file-item {
+  display:grid;grid-template-columns:var(--columns);align-items:stretch;justify-content:stretch;
+  font:4.5cqw/1 var(--type);text-align:left;width:100%;gap:0;
+}
+#dialog .file-columns {height:5.7cqw;flex:none;background:#e9e6eb;color:#686669;}
+#dialog .file-columns > * {min-width:0;display:flex;align-items:center;justify-content:start;padding:0 1.5cqw;font:650 4.3cqw/1 var(--type);}
+#dialog .file-columns > :last-child {border-left:.31cqw solid #fff;}
+#dialog .file-tree {position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;flex:1;min-height:0;}
+#dialog .no-files {color:#545454;font-size:4.25cqw;padding:2cqw;}
+#dialog .file-item {height:8cqw;text-align:left;}
+#dialog .file-item > span {min-width:0;display:flex;align-items:center;gap:1.35cqw;overflow:hidden;padding:0 1.5cqw;}
+#dialog .file-item > span span,.file-path > span {text-overflow:ellipsis;overflow:hidden;white-space:nowrap;}
+#dialog .file-item > span:first-child {padding-left:calc(1.5cqw + var(--depth,0)*2.7cqw);}
+#dialog .file-item > span:last-child {border-left:.31cqw solid #e5e2e2;justify-content:flex-end;}
+#dialog .file-item svg,#dialog .file-path svg {width:5.55cqw;height:5cqw;fill:none;stroke:currentColor;stroke-width:.9;}
+#dialog .file-item .twisty {stroke:none;fill:#0076e7;}
+#dialog button.file-item[aria-current],#dialog button.file-item:focus {outline:none;color:white;background:#2077c9;}
+#dialog button.file-item:not([aria-current]):not(:focus):hover {background:#dceafa;color:#111;}
+#dialog button.file-item[aria-current] .twisty {fill:white;}
+#dialog .file-actions {display:flex;flex:none;justify-content:end;gap:1cqw;min-height:7.1cqw;}
+#dialog .file-actions button {padding:0 2.15cqw;font:4.5cqw/1 var(--type);}
+#dialog [data-panel=browser] .file-actions {border-top:.32cqw solid #bcbcbc;justify-content:space-between;background:#f4f4f4;}
+#dialog[data-type=file-menu] #dialog-body {padding:0 1.2cqw;}
+#dialog [data-panel=file-menu] button {min-height:7.25cqw;font-size:5cqw;}
+#dialog[data-type=save-as] #dialog-body {padding:.45cqw 1.28cqw 1cqw;flex:1;}
+#dialog [data-panel=save-as] {flex:1;gap:1.95cqw;--columns:minmax(0,1fr) 20cqw 20cqw;}
+#dialog .file-path {display:flex;align-items:center;gap:1cqw;height:8cqw;}
+#dialog .file-path > span {flex:1;border:.31cqw solid #111;padding:1.2cqw;height:100%;}
+#dialog .file-path button {position:relative;width:7.1cqw;height:7.1cqw;}
+#dialog .file-path b {position:absolute;right:0;top:0;color:#0066cc;line-height:.7;background:white;}
+#dialog [data-panel=save-as] .file-view {display:flex;flex-direction:column;min-height:24cqw;flex:1;border-bottom:.32cqw solid #bbb;}
+#dialog [data-panel=save-as] .file-columns {height:6.3cqw;}
+#dialog [data-panel=save-as] .file-columns span,#dialog [data-panel=save-as] button.file-item > span {border:0;justify-content:start;}
+#dialog [data-panel=save-as] button.file-item > span:nth-child(2) {font-size:3.9cqw;}
+#dialog .filename {flex-direction:row;align-items:center;gap:2.1cqw;height:10cqw;}
+#dialog .filename input {width:49cqw;height:8.6cqw;}
+#dialog [data-panel=save-as] .file-actions {height:8cqw;}
+#dialog [data-panel=save-as] .file-actions button {min-width:17cqw;}

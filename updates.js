@@ -67,7 +67,8 @@ export async function readUpdate(file,product) {
   const [model,version,base] = new TextDecoder().decode(files.get('manifest.txt')).split(/\r?\n/).map(s=>s.trim());
   if (model.toLowerCase()!=='# ti-nspire.'+ext) throw Error('The model in the update does not match its filename.');
   if (![version,base].every(v=>/^\d{1,4}(\.\d{1,6}){2,3}$/.test(v))) throw Error('Unrecognized update version.');
-  return {bytes,ext,version,base,family,bootloader:files.get('bootloader.img'),installer:files.get('installer.img')};
+  return {bytes,ext,version,base,family,bootloader:files.get('bootloader.img'),installer:files.get('installer.img'),
+    resources:files.get('resources.zip'),embedded:files.get('embedresources.zip')};
 }
 
 // This runs in its own short-lived worker. Keep every part within the block

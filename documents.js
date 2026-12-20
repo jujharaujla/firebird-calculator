@@ -1,6 +1,6 @@
 import { $, escape, notice, dialog, close } from './ui.js';
 import { currentPage, currentProblem, activeSheet, newBook, newPage, newProblem, newPane, changeLayout,
-  format, pretty, clamp, titles, pages } from './workspace.js';
+  groupPages, format, pretty, clamp, titles, pages } from './workspace.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
 
 const apps = [
@@ -52,8 +52,8 @@ export class Documents {
       ['Page Layout','menu:layout'],['Refresh','book:refresh'],['Settings…','settings'],['Login…','profile'],
     ]);
     if (kind==='file') return menu('File',[
-      ['New…','book:new'],['Open…','browse'],['Save',this.book.draft?'name-draft':'save'],['Save As…','copy'],['Rename…','rename'],
-      ['Recent…','recent'],['Export workspace','export'],['Storage & backups…','storage'],
+      ['New…','book:new'],['Open…','browse'],['Close','book:close'],['Save',this.book.draft?'name-draft':'save'],['Save As…','copy'],
+      ['Recent…','recent'],['Export workspace','export'],['Storage & backups…','storage'],['Rename…','rename'],
     ]);
     if (kind==='edit') return menu('Edit',[
       ['Undo typing','undo'],['Clear entry','clear-entry'],['Variables','menu:var'],
@@ -68,7 +68,8 @@ export class Documents {
     if (kind==='apps') return menu('Add Application',apps.map(([name,key])=>['Add '+name,'book:add:'+key]));
     if (kind==='layout') return menu('Page Layout',[
       ['Custom Split…','book:resize'],['Select Layout','menu:layouts'],['Select App','menu:panes'],
-      ['Swap Applications','menu:swap'],['Delete Application…','book:clear-pane'],['Delete Page…','book:delete'],
+      ['Swap Applications',this.page?.panes.length===2?'book:swap:'+(1-this.page.active):'menu:swap'],
+      ['Delete Application…','book:clear-pane'],['Delete Page…','book:delete'],['Group','book:group'],['Ungroup','book:ungroup'],
     ]);
     if (kind==='layouts') return menu('Select Layout',options(layouts,'layout'));
     if (kind==='panes' || kind==='swap') {
@@ -199,6 +200,10 @@ export class Documents {
     const calc=this.calc, {work}=calc;
     if (cmd==='new') return this.create();
     if (cmd==='refresh') return this.calc.render();
+    if (cmd==='close') {
+      work.current=0;
+      return calc.show('home',0);
+    }
     if (cmd==='current') return this.open(work.current || work.active);
     if (!this.page) {
       if (cmd==='sorter' && work.current) return calc.show('sorter',work.current);
@@ -220,6 +225,10 @@ export class Documents {
       case 'page': case 'duplicate': return this.insert('blank',cmd==='duplicate');
       case 'add': return this.add(a);
       case 'layout': return this.setLayout(+a+1);
+      case 'group': case 'ungroup':
+        try { groupPages(this.problem,cmd==='ungroup'); }
+        catch (error) { return this.fail(error.message); }
+        return this.open();
       case 'resize': return this.resize();
       case 'rename': return this.rename();
       case 'panes': return this.select(+a);

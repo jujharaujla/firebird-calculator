@@ -5,6 +5,7 @@ import { validatePair, validateDocument } from './engine.js';
 import { readUpdate } from './updates.js';
 import { blankWorkspace, restore } from './workspace.js';
 import { Calculator } from './calculator.js';
+import { prepareArtwork, useArtwork } from './artwork.js';
 
 export function modelName(product) {
   return ({12:'CAS+',13:'Lab Cradle',14:'Touchpad',15:'CX CAS',16:'CX',17:'CM CAS',18:'CM',
@@ -85,7 +86,11 @@ export class Emulator {
   async loadProfile() {
     const [kit,stored,mode] = await Promise.all(['kit','workspace','mode'].map(key=>this.storage.get(key)));
     const work = stored ? restore(stored) : blankWorkspace();
+    let art=null;
+    try { art=await prepareArtwork(await this.storage.get('artwork')); }
+    catch { notice('Could not restore personal artwork. Using the built-in display.',true); }
     this.stop();
+    useArtwork(art);
     this.#version = this.#saved = 0;
     const profile = this.storage.profile;
     $('profile').querySelector('span').textContent = this.storage.signedIn ? profile.name : 'Sign in';

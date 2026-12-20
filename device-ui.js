@@ -56,6 +56,7 @@ function openPicker(field) {
   list.scrollTop = list.children[field.selectedIndex]?.offsetTop - list.clientHeight/2;
 }
 export function mountPanel(modal) {
+  modal.panelKey=null;
   dismissPicker(false);
   $('notice').hidden = true;
   $('display').inert = $('lcd').inert = true;
@@ -95,6 +96,7 @@ export function mountPanel(modal) {
   else $('close-dialog').focus({preventScroll:true});
 }
 export function releasePanel() {
+  $('dialog').panelKey=null;
   dismissPicker(false);
   $('display').inert = $('lcd').inert = false;
   $('screen').focus({preventScroll:true});
@@ -150,6 +152,7 @@ export function panelKey(k,shift=false,ctrl=false) {
     } else dismissPicker();
     return;
   }
+  if (modal.panelKey?.(k,shift,ctrl,active)) return;
   if (k==='Escape') return $('close-dialog').click();
   if (modal.querySelector('form[aria-busy=true]')) return;
   const items = controls();
@@ -177,10 +180,11 @@ export function panelKey(k,shift=false,ctrl=false) {
 }
 export function panelKeyboard(event) {
   if (!$('dialog').open || event.isComposing || event.metaKey || event.altKey) return;
-  const key = event.key;
+  const key = ({F3:'doc',F4:'menu',Delete:'Backspace'})[event.key] ?? event.key;
   const native = event.target?.matches?.('input:not([type=checkbox]):not([type=file]),textarea');
   if (native && !['ArrowUp','ArrowDown','Tab','Escape','Enter'].includes(key)) return;
-  if (['Escape','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' '].includes(key) || key.length===1) {
+  if (['Escape','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' '].includes(key) || key.length===1 ||
+      ($('dialog').panelKey && ['menu','doc','Backspace'].includes(key))) {
     event.preventDefault();
     event.stopPropagation();
     panelKey(key,event.shiftKey,event.ctrlKey);
