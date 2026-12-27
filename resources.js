@@ -1,4 +1,4 @@
-// Read only the two display resources needed for local personalization.
+// Read only display and reference tables needed for local personalization.
 // No OS program code, installer, fonts or documents enter the artwork record.
 import {checksum} from './updates.js';
 
@@ -76,27 +76,101 @@ export async function resourceFile(archive,path,limit) {
   return result;
 }
 
-export async function importArtwork(update,skin) {
+const catalogs={
+  28:{lengths:[5370,5466,1962,390,56394,26652],hash:'a9ed00d07ecda726299a2d74f3bc973079e61328281023ad91baa97ced4a1f2d'},
+  29:{lengths:[4866,4914,366,354,55590,26728],hash:'f4b9cb6a7e0fd595857e43e6c3577f56453daaf2f5970c998419dd58ac1aaed5'},
+};
+catalogs[30]=catalogs[29];
+const sizeOf=spec=>spec.lengths.reduce((sum,n)=>sum+n,0);
+const directory=['all','math','units','2dtemplates'];
+async function referenceTables({resources,embedded,family}) {
+  const spec=catalogs[family], out=new Uint8Array(sizeOf(spec));
+  let pos=0;
+  for (const [i,length] of spec.lengths.entries()) {
+    const module=i===5?'math':'ctlg';
+    const path='phoenix/'+module+'/locales/en/'+(directory[i]??'strings')+'.res';
+    const section=await resourceFile(i<4?resources:embedded,path,length);
+    if (section.length!==length) invalid();
+    out.set(section,pos);
+    pos+=length;
+  }
+  return out;
+}
+
+// The update's string resources store UTF-8 fields prefixed by byte counts.
+// The second header word describes character storage, not a byte offset.
+export function readStrings(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length<8 || bytes.length>65536) invalid();
+  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  const count=d.getUint32(0,true);
+  if (!count || count>2048 || 8+4*count>bytes.length) invalid();
+  const decoder=new TextDecoder('utf-8',{fatal:true}), result=[];
+  let offset=8;
+  for (let i=0;i<count;i++) {
+    if (offset+4>bytes.length) invalid();
+    const n=d.getUint32(offset,true);
+    offset+=4;
+    if (n>8192 || offset+n>bytes.length) invalid();
+    result.push(decoder.decode(bytes.subarray(offset,offset+n)));
+    offset+=n;
+  }
+  if (offset!==bytes.length) invalid();
+  return result;
+}
+
+export function readDirectory(bytes,tokens,text,kind) {
+  if (!(bytes instanceof Uint8Array) || bytes.length<54 || bytes.length>8192 ||
+      !directory.includes(kind)) invalid();
+  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  const count=d.getUint32(0,true);
+  // The first word is followed by the 26 alphabetical jump offsets.
+  if (!count || 54+count*12!==bytes.length) invalid();
+  return Array.from({length:count},(_,i)=>{
+    const get=field=>d.getUint16(54+i*12+field*2,true);
+    const token=tokens[get(0)], id=get(1), help=text[get(2)];
+    const category=(kind==='math'||kind==='units')?text[get(3)]:'';
+    const label=kind==='2dtemplates'?help?.split('\n')[0]:id?text[id]:token;
+    if ([token,help,label,category].some(v=>typeof v!=='string') || get(4)>2 || get(5)>1) invalid();
+    return {id,token,label,help,category,wizard:get(5)===1};
+  });
+}
+
+async function decodeCatalog(bytes,spec) {
+  if (bytes.length!==sizeOf(spec) || !await matches(bytes,spec.hash)) invalid();
+  let start=0;
+  const sections=spec.lengths.map(length=>bytes.subarray(start,start+=length));
+  const text=readStrings(sections[4]), tokens=readStrings(sections[5]);
+  const tables=directory.map((kind,i)=>readDirectory(sections[i],tokens,text,kind));
+  return {all:tables[0],math:tables[1],units:tables[2],templates:tables[3]};
+}
+
+export async function importArtwork(update,skin,catalog=true) {
   const {family,embedded,resources}=update;
   if (!cases[family]) invalid();
   const icons=await resourceFile(embedded,iconPath,iconSize);
   if (icons.length!==iconSize) invalid();
   const face=skin?await resourceFile(resources,casePath,150000):new Uint8Array();
-  const record=new Uint8Array(2+icons.length+face.length);
-  record[0]=1; record[1]=family;
+  const tables=catalog?await referenceTables(update):new Uint8Array();
+  const record=new Uint8Array(2+icons.length+tables.length+face.length);
+  // The high bit marks a record with the extra tables. Earlier profiles
+  // remain usable, including those with the original skin toggled off.
+  record[0]=1; record[1]=family|(catalog?128:0);
   record.set(icons,2);
-  record.set(face,2+iconSize);
+  record.set(tables,2+iconSize);
+  record.set(face,2+iconSize+tables.length);
   return record.buffer;
 }
 
 // Always verify again after loading a profile, including Guest.
 export async function validatedResources(buffer) {
-  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength<2+iconSize || buffer.byteLength>2+iconSize+150000) invalid();
-  const bytes=new Uint8Array(buffer),family=bytes[1];
-  const icons=bytes.subarray(2,2+iconSize), skin=bytes.subarray(2+iconSize);
-  if (![1,2].includes(bytes[0]) || !cases[family] || !await matches(icons,iconHash) ||
-      skin.length && !await matches(skin,cases[family])) invalid();
-  return {family,icons,enabled:bytes[0]===1,skin:skin.length?new TextDecoder().decode(skin):null};
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength<2+iconSize || buffer.byteLength>2+iconSize+250000) invalid();
+  const bytes=new Uint8Array(buffer),family=bytes[1]&127;
+  if (![1,2].includes(bytes[0]) || !cases[family]) invalid();
+  const start=2+iconSize, end=start+(bytes[1]&128?sizeOf(catalogs[family]):0);
+  const icons=bytes.subarray(2,start),skin=bytes.subarray(end);
+  if (!await matches(icons,iconHash) || skin.length && !await matches(skin,cases[family])) invalid();
+  const catalog=end>start?await decodeCatalog(bytes.subarray(start,end),catalogs[family]):null;
+  return {family,icons,catalog,enabled:bytes[0]===1,skin:skin.length?new TextDecoder().decode(skin):null};
 }
 
 // A little-endian offset table points to RGB565 pixels and an 8-bit alpha

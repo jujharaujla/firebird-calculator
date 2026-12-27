@@ -5,7 +5,7 @@ const letters = [50,49,48,46,45,44,39,38,37,35,34,33,28,27,26,24,23,22,17,16,15,
 const keys = new Map();
 function key(id, code, label, upper = '', name = code, style = '') {
   keys.set(code, id);
-  return `<button class="key ${style}" data-key="${code}" aria-label="${name}" type="button">
+  return `<button class="key ${style}" data-key="${code}" data-matrix="${id}" aria-label="${name}" type="button">
     ${upper ? `<small>${upper}</small>` : ''}<span>${label}</span></button>`;
 }
 const pair = (left, right) => `<div class="pair">${left}${right}</div>`;
@@ -173,14 +173,15 @@ export function mountKeypad({ press, release, move, personal }) {
   document.addEventListener('keydown', event => {
     if ($('dialog').open || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey) return;
     const inNotes=event.target.id==='notes';
-    const shortcut=inNotes && (event.ctrlKey && ['s','i','n','o','w','Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) ||
+    const shortcut=inNotes && (event.ctrlKey && ['s','i','n','o','w','4','6','k','Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) ||
       /^F[1-6]$/.test(event.key));
     if (!shortcut && event.target.matches('input,textarea,select,[contenteditable]')) return;
-    if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.math-field,#grid,#plot')) return;
+    if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.catalog,.compact-catalog,.math-field,#grid,#plot,.page-sorter')) return;
     if (event.target.matches('button,a') && (event.key === 'Enter' || event.key === ' ')) return;
     const k = aliases[event.key] ?? (event.key.length === 1 ? event.key.toLowerCase() : event.key);
-    if (!elements.has(k) && !['!','%','_','?',':','"','[',']','{','}','sqrt'].includes(k)) return;
-    if (event.ctrlKey && !personal() && !['Control','s','Backspace','Home','Escape','z','Enter','doc','i','n','o','w','g','t','k','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/'].includes(k)) return;
+    if (!elements.has(k) && !['!','%','_','<','>','?',':','"','[',']','{','}','sqrt'].includes(k)) return;
+    const pageClipboard=event.ctrlKey && ['c','x','v'].includes(k) && document.querySelector('.page-sorter');
+    if (event.ctrlKey && !personal() && !pageClipboard && !['Control','s','Backspace','Home','Escape','z','Enter','doc','i','n','o','w','g','t','k','catalog','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/'].includes(k)) return;
     event.preventDefault();
     if (!event.repeat) down(event.code || k,k,event);
   });

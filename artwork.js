@@ -12,7 +12,7 @@ const symbols={
   newFolder:240,upFolder:248,doc:64,edit:58,view:59,insert:81,
   layout:67,refresh:61,settings:62,login:63,save:83,saveAs:87,
   rename:53,trash:65,pencil:58,book:176,math:175,units:199,
-  toolbox:184,symbols:244,templates:245,copy:125,
+  toolbox:184,symbols:244,templates:245,copy:125,dictionary:177,wizard:202,
 };
 const keys={
   SPACE:' ',RETURN:'Return',COMMA:',',FLAGPOPUP:'flag',PUNCTUATIONPOPUP:'symbols',
@@ -30,7 +30,7 @@ const image=({width,height,rgba})=>{
   canvas.getContext('2d').putImageData(new ImageData(rgba,width,height),0,0);
   return canvas.toDataURL('image/png');
 };
-let active=null;
+let active=null,qt=false;
 const face=()=>document.querySelector('.device .face');
 const targets=()=>[...document.querySelectorAll('#keypad .key, #keypad .pad')];
 const keyFor=element=>element.dataset.key??'pad';
@@ -70,7 +70,7 @@ function measure(source) {
 
 export async function prepareArtwork(record) {
   if (!record) return null;
-  const {family,icons,skin,enabled}=await validatedResources(record);
+  const {family,icons,skin,enabled,catalog}=await validatedResources(record);
   const decode=n=>image(readIcon(icons,n));
   const layout=skin?measure(skin):null;
   if (layout) {
@@ -78,13 +78,20 @@ export async function prepareArtwork(record) {
     probe.src=layout.src;
     await probe.decode();
   }
-  return {family,layout,enabled,home:large.map(decode),menu:small.map(decode),
-    glyphs:Object.fromEntries(Object.entries(symbols).map(([name,n])=>[name,decode(n)])),
+  const glyphs=Object.fromEntries(Object.entries(symbols).map(([name,n])=>[name,decode(n)]));
+  for (const entry of catalog?.templates??[]) glyphs['form'+entry.id]=decode(entry.id);
+  return {family,layout,enabled,catalog,home:large.map(decode),menu:small.map(decode),
+    glyphs,
     layouts:[66,67,68,72,71,69,70,73].map(decode)};
+}
+export function showFirebird(enabled) {
+  qt=!!enabled;
+  face().classList.toggle('firebird',qt);
+  useArtwork(active);
 }
 export function useArtwork(next) {
   active=next;
-  const layout=active?.enabled && active.layout;
+  const layout=!qt && active?.enabled && active.layout;
   const el=face();
   el.classList.toggle('personal-art',!!layout);
   el.removeAttribute('style');
@@ -105,8 +112,9 @@ export function artworkLabel() {
   if (!active.layout) return 'Original icons';
   return active.family===28?'CX CAS artwork':'CX artwork';
 }
+export function personalCatalog() {return active?.catalog;}
 export function hasSkin() {return !!active?.layout;}
-export function usingSkin() {return hasSkin() && active.enabled;}
+export function usingSkin() {return !qt && hasSkin() && active.enabled;}
 export async function toggleSkin(storage,enabled) {
   if (!hasSkin() || enabled===active.enabled) return;
   const current=active;

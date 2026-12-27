@@ -1,6 +1,8 @@
+import { mathHTML } from './math-layout.js';
+import { PageSorter } from './sorter.js';
 import { $, escape, notice, dialog, close } from './ui.js';
 import { currentPage, currentProblem, activeSheet, newBook, newPage, newProblem, newPane, changeLayout,
-  groupPages, format, pretty, clamp, titles, pages } from './workspace.js';
+  groupPages, format, clamp, titles, pages } from './workspace.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
 
 const apps = [
@@ -9,7 +11,7 @@ const apps = [
   ['Data Collection','data'],['Widget…','widget'],['Program Editor','program'],
 ];
 const appTitle=app=>apps.find(([,key])=>key===app)?.[0] ?? titles[pages.indexOf(app)];
-const layouts=['Full page','Two columns','Two rows','Large left','Large right','Large top','Large bottom','Four panes'];
+const layouts=Array.from({length:8},(_,i)=>'Layout '+(i+1));
 const actions = [
   ['Open page','book:open'],['Move left','book:earlier'],['Move right','book:later'],
   ['Duplicate page','book:duplicate'],['Delete page…','book:delete'],['Rename problem…','book:rename'],
@@ -23,23 +25,35 @@ const grid=(page,body,style='')=>`<div class="sheet-layout layout-${page.layout}
 const control=(cmd,label,title)=>`<button data-cmd="book:${cmd}" aria-label="${title}" title="${title}">${label}</button>`;
 const finish=(caption='OK',kind='primary')=>`<div class="row"><button type="button" data-action="cancel" class="secondary">Cancel</button><button type="submit" class="${kind}">${caption}</button></div>`;
 
-function preview(pane,interactive=false,index=0) {
+function smallGrid(sheet) {
+  const start=clamp(sheet.row-2,0,25);
+  const cell=(tag,v,selected=false)=>`<${tag}${selected?' class="selected"':''}>${escape(v)}</${tag}>`;
+  const cells=Array.from({length:5},(_,n)=>{
+    const i=start+n;
+    return cell('b',String(i+1))+['A','B','C'].map((key,j)=>cell('span',String(sheet.cells[key+(i+1)]||''),i===sheet.row&&j===sheet.col)).join('');
+  }).join('');
+  return `<span class="tiny-sheet"><b></b><b>A</b><b>B</b><b>C</b>${cells}</span>`;
+}
+function preview(pane,index=0) {
   const {last,history}=pane;
   if (last==='blank') return '<em>Press menu</em>';
   if (last==='graph' || last==='table') {
-    if (interactive) return `<span class="other-graph" data-graph-pane="${index}"></span>`;
-    return escape(pane.graph.functions.filter(Boolean).map(f=>'y='+pretty(f)).join('\n') || 'Graphs');
+    return `<span class="other-graph" data-graph-pane="${index}"></span>`;
   }
-  if (last==='calculate') return history.slice(-3).map(row=>`<span>${escape(pretty(row.q))}</span><b>${row.exact?pretty(row.exact.replace(/\/1$/,'')):format(row.v,8)}</b>`).join('')+escape(pretty(pane.input));
+  if (last==='calculate') return history.slice(-3).map(row=>
+    `<span class="small-equation"><span>${mathHTML(row.q)}</span><b>${row.exact?mathHTML(row.exact.replace(/\/1$/,'')):format(row.v,8)}</b></span>`).join('')+mathHTML(pane.input);
   if (last==='notes') return escape(pane.notes.slice(0,250));
   if (last==='program') return escape(pane.program.source.slice(0,250));
   if (last==='data') return escape(pane.data.points.slice(-6).join(', '));
-  if (last==='sheet') return Object.entries(pane.sheet.cells).slice(0,6).map(([k,v])=>escape(k+'  '+v)).join('\n');
+  if (last==='sheet') return smallGrid(pane.sheet);
   return escape(pane[last]?.input ?? '');
 }
 
 export class Documents {
-  constructor(calc) { this.calc=calc; }
+  constructor(calc) {
+    this.calc=calc;
+    this.sorting=new PageSorter(this);
+  }
   get book() { return this.calc.book; }
   get problem() { return currentProblem(this.book); }
   get page() { return currentPage(this.book); }
@@ -63,14 +77,20 @@ export class Documents {
       ['Current document','book:current'],['Home','home'],
     ]);
     if (kind==='insert') return menu('Insert',[
-      ['Problem','book:problem'],['Page','book:page'],...apps.map(([name,key])=>[name,'book:add:'+key]),
+      ['Problem','book:problem'],['Page','book:page','Ctrl+I'],...apps.map(([name,key])=>[name,'book:add:'+key]),
     ]);
     if (kind==='apps') return menu('Add Application',apps.map(([name,key])=>['Add '+name,'book:add:'+key]));
-    if (kind==='layout') return menu('Page Layout',[
-      ['Custom Split…','book:resize'],['Select Layout','menu:layouts'],['Select App','menu:panes'],
-      ['Swap Applications',this.page?.panes.length===2?'book:swap:'+(1-this.page.active):'menu:swap'],
-      ['Delete Application…','book:clear-pane'],['Delete Page…','book:delete'],['Group','book:group'],['Ungroup','book:ungroup'],
-    ]);
+    if (kind==='layout') {
+      const count=this.page?.panes.length??0;
+      const next=this.problem?.pages[this.problem.page+1];
+      return menu('Page Layout',[
+        ['Custom Split','book:resize'],['Select Layout','menu:layouts'],['Select App','menu:panes','Ctrl+K'],
+        ['Swap Applications',count===2?'book:swap:'+(1-this.page.active):'menu:swap','',count<2],
+        ['Delete Application','book:clear-pane'],['Delete Page','book:delete'],
+        ['Group','book:group','Ctrl+4',!next||count+next.panes.length>4],
+        ['Ungroup','book:ungroup','Ctrl+6',count<2||this.problem.pages.length+count-1>50],
+      ]);
+    }
     if (kind==='layouts') return menu('Select Layout',options(layouts,'layout'));
     if (kind==='panes' || kind==='swap') {
       const panes=this.page?.panes ?? [this.calc.doc];
@@ -214,6 +234,8 @@ export class Documents {
     switch (cmd) {
       case 'open': return this.open();
       case 'sorter': return calc.show('sorter');
+      case 'fold': return this.sorting.fold(+a);
+      case 'thumb': return this.sorting.go(+a,+b);
       case 'goto':
         if (!this.book.problems[+a]?.pages[+b]) return;
         this.book.problem=+a;
@@ -258,6 +280,8 @@ export class Documents {
   tab() {
     if (!this.page) return '';
     const {page,pages}=this.problem;
+    const prev=this.book.problems[this.book.problem-1];
+    const hasNext=this.book.problem<this.book.problems.length-1;
     const start=clamp(page-1,0,Math.max(0,pages.length-3));
     const arrow=(cmd,label,enabled)=>`<button class="arrow" data-cmd="book:${cmd}" aria-label="${label}" ${enabled?'':'disabled'}></button>`;
     const tabs=pages.slice(start,start+3).map((_,i)=>{
@@ -265,43 +289,65 @@ export class Documents {
       return page===n?`<button class="active" data-cmd="book:sorter" aria-label="Page Sorter">${label}</button>`:
         control('goto:'+this.book.problem+':'+n,label,'Page '+label);
     });
-    return `<div class="lcd-tabs">${arrow('prev','Previous page',page||this.book.problem)}${tabs.join('')}${arrow('next','Next page',page<pages.length-1||this.book.problem<this.book.problems.length-1)}</div>`;
+    if (tabs.length<3 && page===0 && prev) {
+      const i=this.book.problem-1,j=prev.pages.length-1,name=pageName(i,j);
+      tabs.unshift(control('goto:'+i+':'+j,name,'Page '+name));
+    }
+    if (tabs.length<3 && page===pages.length-1 && hasNext) {
+      const i=this.book.problem+1,name=pageName(i,0);
+      tabs.push(control('goto:'+i+':0',name,'Page '+name));
+    }
+    return {count:tabs.length, html:`<div class="lcd-tabs">${arrow('prev','Previous page',page||this.book.problem)}${tabs.join('')}${arrow('next','Next page',page<pages.length-1||hasNext)}</div>`};
   }
   panels(html) {
     const page=this.page;
     if (!page || page.layout===1 || this.sorter || this.calc.page==='home') return html;
     return grid(page,page.panes.map((pane,i)=>{
       if (i===page.active) return `<section ${piece(page,pane,i)}>${html}</section>`;
-      return `<button ${piece(page,pane,i)} data-cmd="book:panes:${i}" aria-label="Switch to pane ${i+1}, ${appTitle(pane.last)}"><span>${preview(pane,true,i)}</span></button>`;
+      return `<button ${piece(page,pane,i)} data-cmd="book:panes:${i}" aria-label="Switch to pane ${i+1}, ${appTitle(pane.last)}"><span>${preview(pane,i)}</span></button>`;
     }).join(''),'split');
   }
-  async drawPreviews() {
-    const calc=this.calc;
-    for (const el of document.querySelectorAll('[data-graph-pane]')) {
-      const pane=this.page?.panes[+el.dataset.graphPane];
-      if (!pane || !el.isConnected) continue;
-      const g=pane.graph;
-      try {
-        const samples=await calc.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,undefined,pane);
-        if (el.isConnected) el.innerHTML=graphSVG(g,samples,null,null,320*el.clientHeight/(el.clientWidth||320));
-      } catch { if (el.isConnected) el.textContent='Graphs'; }
+  stopPreviews() {
+    this.observer?.disconnect();
+    this.observer=null;
+  }
+  drawPreviews() {
+    const display=$('display'), graphs=display.querySelectorAll('[data-graph-pane]');
+    if (!graphs.length) return;
+    const area=display.querySelector('.page-sorter');
+    if (!area || !globalThis.IntersectionObserver) {
+      for (const el of graphs) this.drawPreview(el);
+      return;
     }
+    // A large document may have hundreds of graphs. Only ask the ARM
+    // calculator for samples when the thumbnail actually scrolls into view.
+    const observer=this.observer=new IntersectionObserver(entries=>{
+      for (const {target,isIntersecting} of entries) {
+        if (!isIntersecting || !target.isConnected) continue;
+        observer.unobserve(target);
+        this.drawPreview(target);
+      }
+    },{root:area});
+    for (const el of graphs) observer.observe(el);
+  }
+  async drawPreview(el) {
+    const slot=el.closest('[data-problem]');
+    const problem=slot?this.book.problems?.[+slot.dataset.problem]:this.problem;
+    const page=slot?problem?.pages[+slot.dataset.page]:this.page;
+    const pane=page?.panes[+el.dataset.graphPane];
+    if (!pane || !el.isConnected) return;
+    const g=pane.graph;
+    try {
+      const samples=await this.calc.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,undefined,pane,problem,el);
+      if (el.isConnected) el.innerHTML=graphSVG(g,samples,null,null,320*el.clientHeight/(el.clientWidth||320));
+    } catch { if (el.isConnected) el.textContent='Graphs'; }
   }
   sorterHTML() {
-    const book=this.book;
-    return `<div class="page-sorter">${book.problems.map((problem,i)=>`<section><h3>${escape(problem.name||'Problem '+(i+1))}</h3>
-      <div>${problem.pages.map((page,j)=>{
-        const number=pageName(i,j), selected=i===book.problem && j===problem.page;
-        const name=appTitle(page.panes[page.active].last);
-        const thumb=grid(page,page.panes.map((pane,k)=>`<span ${piece(page,pane,k)}>${preview(pane)}</span>`).join(''),'thumbnail');
-        return `<button data-cmd="book:goto:${i}:${j}" ${selected?'aria-current="page"':''} aria-label="Open page ${number}, ${name}">${thumb}<span>${number} ${name}</span></button>`;
-      }).join('')}</div></section>`).join('')}</div>
-      <div class="sort-actions">${control('earlier','◀','Move left')}${control('later','▶','Move right')}${control('open','Open','Open page')}${control('page','+ Page','Add page')}<button data-cmd="menu:sorter">Menu ▾</button></div>`;
+    return this.sorting.html((page,i,j)=>{
+      const text=pageName(i,j)+' '+appTitle(page.panes[page.active].last);
+      const body=grid(page,page.panes.map((pane,k)=>`<span ${piece(page,pane,k)}>${preview(pane,k)}</span>`).join(''),'thumbnail');
+      return {text,body};
+    });
   }
-  focusPage() {
-    if (!this.sorter) return;
-    const current=$('display').querySelector('[aria-current=page]');
-    const area=$('display').querySelector('.page-sorter');
-    if (current && area) area.scrollTop=current.offsetTop+current.offsetHeight-area.clientHeight;
-  }
+
 }

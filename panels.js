@@ -236,15 +236,18 @@ export class Panels {
     const device=emu.work.settings;
     dialog('Handheld Setup',`<form class="panel-form" data-panel="device">
       <label>Faceplate<select name="face">
-        <option value="white" ${device.white && !usingSkin()?'selected':''}>White &amp; blue</option>
-        <option value="dark" ${!device.white && !usingSkin()?'selected':''}>Charcoal &amp; blue</option>
+        <option value="white" ${device.white && !device.firebird && !usingSkin()?'selected':''}>White &amp; blue</option>
+        <option value="dark" ${!device.white && !device.firebird && !usingSkin()?'selected':''}>Charcoal &amp; blue</option>
+        <option value="firebird" ${device.firebird?'selected':''}>Firebird for Mac</option>
         ${hasSkin()?`<option value="original" ${usingSkin()?'selected':''}>${artworkLabel()}</option>`:''}</select></label>
       <label>Brightness<select name="brightness">${Array.from({length:9},(_,i)=>40+10*i).map(n=>`<option value="${n}" ${n===device.brightness?'selected':''}>${n}%</option>`).join('')}</select></label>
       ${check('sound','Key click',device.sound?'checked':'')}
       <div class="row">${btn('status','Status','link')}${btn('firmware','Firmware','link')}${submit('OK')}${btn('cancel','Cancel')}</div>
       </form>`,async data=>{
         await toggleSkin(emu.storage,data.get('face')==='original');
-        Object.assign(device,{white:data.get('face')==='original'?device.white:data.get('face')==='white',sound:data.has('sound'),brightness:+data.get('brightness')});
+        const face=data.get('face');
+        Object.assign(device,{white:['original','firebird'].includes(face)?device.white:face==='white',
+          firebird:face==='firebird',sound:data.has('sound'),brightness:+data.get('brightness')});
         emu.applyDevice(); emu.changed(); close();
       });
   }
@@ -289,6 +292,7 @@ export class Panels {
       ${kit?`<div class="row">${btn('cold','Cold boot')}${btn('flash-export','Export flash')}</div>`:''}
       ${row('setup','upload',kit?'Replace firmware':'Use my firmware','Choose a matching Boot1 ROM and prepared flash.')}
       ${row('os-update','upload','CX II OS update','Use original artwork, prepare flash or send an update.')}
+      ${row('device-settings','settings','Faceplate & display','CX II, Firebird for Mac or your original artwork.')}
       ${artworkLabel()?row('clear-artwork','trash','Remove display artwork',artworkLabel()+' · Return to the standard display.'):''}
       ${kit?.backup?row('restore-flash','save','Restore previous flash',new Date(kit.backup).toLocaleString()):''}
       ${kit ? btn('remove-kit','Remove saved firmware','link delete') : ''}
@@ -339,14 +343,18 @@ export class Panels {
         <option value="case">Original ${model} skin and icons</option>
         <option value="icons">CX II shell with original icons</option>
       </select></label>
-      <p>This update includes a ${model} skin. Artwork changes the appearance only. Your calculator engine stays the same.</p>
+      <p>This changes the display. Your calculator engine stays the same.</p>
+      ${check('catalog','Include the original Catalog and syntax help','checked')}
       ${storage.available?check('remember','Save artwork with this profile','checked'):'<p>Temporary session</p>'}
-      ${check('agree',`I have permission to use this artwork and agree to the ${terms}.`,'required')}
+      ${check('agree',`I have permission to use these resources and agree to the ${terms}.`,'required')}
       <div class="row">${btn('cancel','Cancel')}${submit('Apply')}</div></form>`,async data=>{
-        const bytes=await importArtwork(update,data.has('appearance') && data.get('appearance')==='case');
+        const bytes=await importArtwork(update,data.get('appearance')==='case',data.has('catalog'));
         const next=await prepareArtwork(bytes);
         if (storage.available) await storage.save({artwork:data.has('remember')?bytes:null});
+        emu.work.settings.firebird=false;
         useArtwork(next);
+        emu.applyDevice(); emu.changed();
+        if (emu.calc?.popup?.kind==='catalog') emu.calc.popup=null;
         close();
         if (emu.on && !emu.personal) emu.calc.render();
       });
@@ -354,6 +362,7 @@ export class Panels {
   async clearArtwork() {
     if (this.storage.available) await this.storage.save({artwork:null});
     useArtwork(null);
+    if (this.emu.calc?.popup?.kind==='catalog') this.emu.calc.popup=null;
     close();
     if (this.emu.on && !this.emu.personal) this.emu.calc.render();
   }
@@ -465,12 +474,14 @@ export class Panels {
       <div class="stack">
         <div><h3>Calculate</h3><p>Press A from Home, or start typing. Try <strong>2(3+4)</strong> and Enter. Press ↑ to reuse a calculation. Store a value with <strong>a:=3</strong>, then enter <strong>2a</strong>.</p></div>
         <div><h3>Exact fractions</h3><p>In Auto, enter <strong>1/2+1/3</strong> for 5/6. Ctrl+Enter approximates once. Ctrl+÷ builds a fraction. Tab moves to its next field. Choose Home → Settings → 2 to change modes.</p></div>
-        <div><h3>Documents</h3><p>Home → New opens an application picker. Ctrl+S names a draft. Use doc → 4 to insert a page or problem and doc → 5 → 2 for layouts. Ctrl+Up opens Page Sorter. Ctrl+Tab changes panes.</p></div>
+        <div><h3>Documents</h3><p>Home → New opens an application picker. Ctrl+S names a draft. Use doc → 4 to insert a page or problem and doc → 5 → 2 for layouts. Ctrl+Tab changes panes. Ctrl+4 groups pages, Ctrl+6 separates them. In Ctrl+Up Page Sorter press Ctrl+Enter to move a page and Enter to place it.</p></div>
         <div><h3>Graph</h3><p>Press B from Home. Enter <strong>sin(x)</strong>, then Enter. Tap a curve label to edit it, or the graph to trace. Tab adds a function, Ctrl+G toggles entry and Ctrl+T shows a table.</p></div>
         <div><h3>Analyze a curve</h3><p>Use <strong>menu → 6</strong>, then move with the arrows and Enter to set bounds. The small graph icon also lets you enter bounds to estimate a zero, extremum, intersection, derivative or integral. Use a continuous interval and verify results. Esc clears the marker.</p></div>
         <div><h3>Lists &amp; Spreadsheet</h3><p>Tap the grid tile on Home. Enter numbers in A1 and A2. In B1, try <strong>=sum(A1:A2)</strong>. Tap the cell name to edit, Enter to save, or Esc to discard an edit. Menu opens column statistics and CSV export.</p></div>
         <div><h3>Use the keys</h3><p>Press ctrl once, then the key under a blue label. For √, press ctrl then x². Use the touchpad arrows and center key to select menu items.</p></div>
-        <div><h3>Original artwork</h3><p>Choose CX II OS update in the model menu. Check your authorized 6.4.0.74 update and select Use display artwork. You can use its icons with the CX II shell or its original CX or CX CAS skin. The engine stays the same.</p></div>
+        <div><h3>Firebird for Mac</h3><p>In Home → Settings → Handheld Setup, choose the Firebird for Mac faceplate to use the original Qt keypad. Your calculations and documents stay open.</p></div>
+        <div><h3>Catalog</h3><p>Press F5 and a number from 1 to 6. Jump with a letter, use Tab to highlight help or Wizards On, and press Enter. For unit conversions, choose tab 3 and Conversion Assistant.</p></div>
+        <div><h3>Original artwork</h3><p>Choose CX II OS update in the model menu. Check your authorized 6.4.0.74 update and select Use display artwork. Apply its icons and optional Catalog to the CX II shell or use its original CX or CX CAS skin. The engine stays the same.</p></div>
         <div><h3>Open TI documents</h3><p>In the model menu, choose your own compatible firmware. After it boots, use Documents to send a .tns file. The built-in software supports numeric math and graphing, without TI OS or symbolic CAS.</p></div>
       </div>
       ${row('shortcuts','keyboard','Keyboard shortcuts')}

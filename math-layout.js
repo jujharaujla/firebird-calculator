@@ -154,7 +154,7 @@ export function mathHTML(source,cursor=null) {
         const end=i+1+power[0].length;
         html+='<sup>'+range(i+1,end,depth+1)+'</sup>';
         i=end;
-      } else if (!live && source.startsWith('->',i)) {
+      } else if (source.startsWith('->',i) && cursor!==i+1) {
         html+='→'; i+=2;
       } else if (!live && /^pi\b/i.test(source.slice(i,to))) {
         html+='π'; i+=2;

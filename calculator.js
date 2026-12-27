@@ -1,6 +1,8 @@
+import { Catalog } from './catalog.js';
+import {quantity} from './units.js';
 import { $, icon, escape, notice, download } from './ui.js';
 import { home, actions, navigate, appIcon } from './home.js';
-import { glyph, battery } from './artwork.js';
+import { glyph, battery, personalCatalog } from './artwork.js';
 import { pages, titles, shapes, conversions, toolResults, clamp, format, pretty, complete, graphColors,
          parseLine, mathOptions, activeSheet, currentProblem } from './workspace.js';
 import { Documents } from './documents.js';
@@ -14,9 +16,6 @@ import { columns, rows, cellKey, columnData, evaluateSheet, toCSV } from './shee
 const choices = {
   trig: ['Trigonometry','sin(','cos(','tan(','asin(','acos(','atan(','sinh(','cosh(','tanh('],
   template: ['Math templates',...templates.map(t=>t[0])],
-  catalog: ['Catalog','abs(','acos(','asin(','atan(','atan2(','cbrt(','ceil(','cos(','cosh(','deg(','exp(',
-    'floor(','gcd(','hypot(','int(','lcm(','ln(','log(','log2(','max(','min(','mod(','nCr(','nPr(',
-    'rad(','root(','round(','sign(','sin(','sinh(','sqrt(','tan(','tanh('],
   symbols: ['Punctuation','!','%',':=','→',',','.','?','[',']','{','}'],
   flag: ['Constants & symbols','π','e','ans','√(','!','%',':=','→'],
 };
@@ -37,7 +36,6 @@ const menuIcons={
 const systemIcons={
   doc:['doc','edit','view','insert','layout','refresh','settings','login'],
   file:['insert','folder','closeDark','save','saveAs','refresh',null,'settings','rename'],
-  layout:['layout','layout','view','refresh','trash','trash'],
 };
 const layoutPaths=['','M8 1V15','M1 8H15','M8 1V15 M8 8H15','M8 1V15 M1 8H8',
   'M1 8H15 M8 8V15','M1 8H15 M8 1V8','M1 8H15 M8 1V15'];
@@ -45,18 +43,19 @@ function layoutSymbol(i) {
   return glyph(i,`<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#f7f7f7" stroke="#222" d="M1 1H15V15H1Z"/><path fill="none" stroke="#2472c4" d="${layoutPaths[i]}"/></svg>`);
 }
 function popupHTML(p,depth=0) {
+  if (p.kind==='catalog') return p.html();
   if (p.kind==='template') return `<div class="lcd-popup" data-menu="template"><h3>${escape(templates[p.index][0])}</h3>${gallery(p.index)}</div>`;
   const ancestor=p.parent?popupHTML(p.parent,depth+1):'';
   const level=p.parent?p.parent.parent?2:1:0;
   const heading=['doc','menu','var','catalog','type','sorter','trig'].includes(p.kind);
-  const body=p.rows.map(([label,cmd],i)=>{
-    const index=p.kind==='apps'?i:p.kind==='insert' && i>=2?i-2:-1;
+  const body=p.rows.map(([label,cmd,hint,disabled],i)=>{
+    const index=p.kind==='apps'?i:-1;
     const symbol=index>=0 ? appIcon(index) : p.kind==='layouts'?layoutSymbol(i):
       glyph(systemIcons[p.kind]?.[i],menuIcons[p.kind]?.[i]?icon(menuIcons[p.kind][i]):'');
     const cmdKey=depth?'ancestor:'+depth+':'+i:'option:'+i;
     const key=i<9?i+1:p.kind==='insert'?String.fromCharCode(56+i):'';
-    return `<button class="${p.index===i?'highlight':''}" data-cmd="${cmdKey}">
-      ${symbol?`<span class="menu-symbol">${symbol}</span>`:''}<small>${key}</small>${escape(label)}${cmd.startsWith('menu:')?'<i>▸</i>':''}</button>`;
+    return `<button class="${p.index===i?'highlight':''}" data-cmd="${cmdKey}" ${disabled?'disabled':''}>
+      ${symbol?`<span class="menu-symbol">${symbol}</span>`:''}<small>${key}</small>${escape(label)}${hint?`<kbd>(${hint})</kbd>`:cmd.startsWith('menu:')?'<i>▸</i>':''}</button>`;
   }).join('');
   return ancestor+`<div class="lcd-popup${depth?' behind':''}" data-menu="${p.kind}" data-level="${level}" aria-label="${escape(p.title)}">
     ${heading?`<h3>${escape(p.title)}</h3>`:''}<div>${body}</div></div>`;
@@ -68,6 +67,7 @@ export function historyMath(value) {
 }
 
 function answerHTML(row,digits) {
+  if (row.unit) return format(row.v,digits)+' '+escape(row.unit);
   if (!row.exact) return format(row.v,digits);
   const [num,den] = row.exact.split('/');
   if (den==='1') return pretty(num);
@@ -100,7 +100,7 @@ export class Calculator {
   get scope() { return currentProblem(this.book) ?? this.doc; }
   get settings() { return this.book.settings ?? this.work.settings; }
   get editingText() { return this.page==='notes' || this.page==='program'; }
-  dispose() { this.#disposed = true; }
+  dispose() { this.documents.stopPreviews(); this.#disposed = true; }
   get page() { return this.work.screen; }
   get input() {
     const doc = this.doc;
@@ -126,6 +126,7 @@ export class Calculator {
   show(page, index = this.work.active) {
     if (!pages.includes(page)) return this.action(page);
     if (!this.work.documents[index]) return;
+    this.documents.sorting.leave();
     this.work.active = index;
     if (index) this.work.current=index;
     this.#undo = [];
@@ -240,17 +241,19 @@ export class Calculator {
     if (!q) return;
     const {expr,saveAs} = parseLine(q);
     const scope=this.scope, settings=this.settings;
-    const [approx] = await this.request(expr, mathOptions(doc,settings,scope));
-    const exact = (approximate || settings.mode==='approximate') ? null :
+    const measure=quantity(expr,doc.history.at(-1));
+    if (measure && saveAs) throw Error('Store a number without units.');
+    const [approx] = await this.request(measure?.expr??expr, mathOptions(doc,settings,scope));
+    const exact = (measure || approximate || settings.mode==='approximate') ? null :
       exactValue(expr,scope.ratios,doc.history.length ? doc.history.at(-1).exact ?? null:'0/1');
-    const v = exact ? numeric(exact) : approx;
+    const v = measure ? measure.convert(approx):exact ? numeric(exact) : approx;
     if (!Number.isFinite(v)) throw Error('Result out of range.');
     if (saveAs) {
       scope.vars[saveAs] = v;
       if (exact) scope.ratios[saveAs]=exact;
       else delete scope.ratios[saveAs];
     }
-    doc.history.push({q,v,...(exact ? {exact}:{})});
+    doc.history.push({q,v,...(exact ? {exact}:{}),...(measure?{unit:measure.unit}:{})});
     if (doc.history.length > 120) doc.history.shift();
     this.#undo = [];
     doc.input = '';
@@ -262,11 +265,12 @@ export class Calculator {
     this.render();
   }
 
-  async plotData(graph, start, step, count, override, sheet=this.doc) {
-    const options = {...mathOptions(sheet,this.settings,this.scope), plot:true,start,step,count};
+  async plotData(graph, start, step, count, override, sheet=this.doc,scope=this.scope,preview=null) {
+    const options = {...mathOptions(sheet,this.settings,scope), plot:true,start,step,count};
     const functions = override ?? graph.functions;
     const samples = [];
     for (const expr of functions) {
+      if (preview && !preview.isConnected) break;
       if (!expr) { samples.push([]); continue; }
       const key = JSON.stringify([expr,options]);
       if (!this.#plotCache.has(key)) {
@@ -401,6 +405,10 @@ export class Calculator {
   }
 
   openMenu(kind,parent=null) {
+    if (kind==='catalog' || kind==='palette' || kind==='template' && personalCatalog()) {
+      this.popup=new Catalog(this,parent,kind==='palette'?3:kind==='template'?4:0,kind!=='catalog');
+      return this.render();
+    }
     if (kind==='menu') kind=({blank:'apps',sorter:'sorter',home:'doc'})[this.page]??'menu';
     const documentMenu=this.documents.menu(kind) ?? (this.page==='graph'?this.graphs.menu(kind):null);
     let rows, title;
@@ -442,12 +450,13 @@ export class Calculator {
       title = name;
       rows = items.map(s => [s,'text:'+s]);
     }
-    this.popup = {kind,title,rows,index:0,parent};
+    const index=kind==='layouts' ? (this.documents.page?.layout??1)-1 : 0;
+    this.popup = {kind,title,rows,index,parent};
     this.render();
   }
   choose(i) {
     const parent=this.popup;
-    if (!parent?.rows[i]) return;
+    if (!parent?.rows[i] || parent.rows[i][3]) return;
     parent.index=i;
     const [,command] = parent.rows[i];
     this.popup = null;
@@ -465,6 +474,7 @@ export class Calculator {
 
   command(cmd) {
     this.error = '';
+    if (cmd.startsWith('catalog:') && this.popup?.kind==='catalog') return this.popup.command(cmd.slice(8));
     if (cmd.startsWith('plot:')) {
       this.#undo=[];
       return this.graphs.command(cmd.slice(5));
@@ -527,7 +537,7 @@ export class Calculator {
   click(event) {
     const tile = event.target.closest('[data-home]');
     const item = event.target.closest('[data-cmd]');
-    if (this.popup && !/^(option|ancestor):/.test(item?.dataset.cmd)) {
+    if (this.popup && !/^(option|ancestor|catalog):/.test(item?.dataset.cmd)) {
       this.popup = null;
       return this.render();
     }
@@ -545,6 +555,7 @@ export class Calculator {
     this.error = '';
     if (this.popup) {
       const p = this.popup;
+      if (p.kind==='catalog') return p.key(k,ctrl,shift);
       if (isEnter(k)) return this.choose(p.index);
       if (p.kind==='template' && (horizontal(k) || vertical(k) || k==='Tab')) {
         const step=(vertical(k)?3:1)*(shift?-1:delta(k));
@@ -557,13 +568,23 @@ export class Calculator {
       else if (k === 'menu') this.popup = null;
       else if (/^[1-9]$/.test(k) && p.rows[+k-1]) return this.choose(+k-1);
       else if (p.rows.length>9 && /^[ab]$/i.test(k) && p.kind==='insert') return this.choose(9+(k.toLowerCase()==='b'?1:0));
-      else if (vertical(k) || k === 'Tab') p.index = (p.index+delta(k)+p.rows.length)%p.rows.length;
+      else if ((vertical(k) || k==='Tab') && p.rows.length) {
+        const step=k==='Tab'&&shift?-1:delta(k);
+        for (let n=0;n<p.rows.length;n++) {
+          p.index=(p.index+step+p.rows.length)%p.rows.length;
+          if (!p.rows[p.index][3]) break;
+        }
+      }
       else if (k.length === 1) {
         const i = p.rows.findIndex(([label])=>label.toLowerCase().startsWith(k));
         if (i !== -1) p.index = i;
       }
       return this.render();
     }
+    if (this.page==='sorter' && (this.documents.sorting.grabbing || ctrl && ['c','x','v'].includes(k)) && k!=='Home')
+      return this.documents.sorting.key(k,ctrl,shift);
+    if (ctrl && this.work.active && ['4','6'].includes(k) && this.page!=='home')
+      return this.documents.command(k==='4'?'group':'ungroup');
     if (this.page==='graph') {
       if (ctrl && k==='g') return this.command('plot:entry');
       if (ctrl && k==='t') return this.command('plot:toggle-table');
@@ -601,12 +622,7 @@ export class Calculator {
     if (k === 'Home') return this.show('home');
     if (k === 'scratch') return this.show(this.page === 'calculate' ? 'graph':'calculate', 0);
     if (['menu','doc'].includes(k)) return this.openMenu(k);
-    if (this.page==='sorter') {
-      if (isEnter(k) || k==='Escape') return this.documents.open();
-      if (vertical(k) || horizontal(k) || k==='Tab') return this.documents.move(delta(k));
-      if (k==='Backspace') return this.documents.command('delete');
-      return;
-    }
+    if (this.page==='sorter') return this.documents.sorting.key(k,ctrl,shift);
     if (this.page==='blank' && k!=='Escape') return this.openMenu('apps');
     if (k === 'Escape') {
       if (this.page === 'sheet' && this.doc.sheet.editing) return this.sheetCommand('cancel-cell');
@@ -623,6 +639,7 @@ export class Calculator {
       if (/^[1-5]$/.test(k) && this.selected >= 2 && this.selected <= 6) return this.launch(+k+1);
       this.show('calculate', 0);
     }
+    if (k==='catalog') return this.openMenu(ctrl?'palette':'catalog');
     if (['calculate','graph','sheet','data'].includes(this.page) && (!this.doc.sheet.editing || this.page!=='sheet' || this.input.startsWith('='))) {
       if (ctrl && k==='/') return this.addTemplate(0);
       if (ctrl && k==='square' || k==='sqrt') return this.addTemplate(1);
@@ -705,13 +722,13 @@ export class Calculator {
   }
 
   bar() {
-    const scratch=!this.work.active, sorter=this.page==='sorter';
-    const title=sorter?this.book.title:scratch?'Scratchpad':this.book.draft?'*Doc':this.book.title;
+    if (this.page==='sorter') return this.documents.sorting.bar();
+    const scratch=!this.work.active;
+    const title=scratch?'Scratchpad':this.book.draft?'*Doc':this.book.title;
     const tab=(target,label,symbol,active)=>`<button class="${active?'active':''}" data-cmd="${target}" aria-label="${label}">${glyph(symbol,icon(symbol))}</button>`;
-    const tabs=scratch?`<div class="lcd-tabs">${tab('calculate','Scratchpad Calculate','scratch',this.page==='calculate')}${tab('graph','Scratchpad Graph','graph',this.page!=='calculate')}</div>`:this.documents.tab();
-    const count=scratch?0:Math.min(3,this.documents.problem.pages.length);
+    const {html:tabs,count}=scratch?{count:0,html:`<div class="lcd-tabs">${tab('calculate','Scratchpad Calculate','scratch',this.page==='calculate')}${tab('graph','Scratchpad Graph','graph',this.page!=='calculate')}</div>`}:this.documents.tab();
     return `<div class="lcd-bar app-bar${scratch?' scratch':''}" data-app="${this.page}" style="--tabs:${count}">
-      ${sorter?'':tabs}<span>${escape(title)}</span>
+      ${tabs}<span>${escape(title)}</span>
       ${button('angle',this.settings.gradians?'GRAD':this.settings.degrees?'DEG':'RAD','Change angle mode')}
       ${battery(scratch)}${button('home',glyph(scratch?'closeDark':'close',icon('close')),'Close page')}
     </div>`;
@@ -726,7 +743,7 @@ export class Calculator {
   calcHTML() {
     return `<div class="paper">
       <div class="tape">${this.doc.history.map((row,i) =>
-        `<button class="history" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.exact||format(row.v,this.settings)}"><span>${historyMath(row.q)}</span><output>${answerHTML(row,this.settings)}</output></button>`).join('')}</div>
+        `<button class="history" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.exact||format(row.v,this.settings)}${row.unit?' '+escape(row.unit):''}"><span>${historyMath(row.q)}</span><output>${answerHTML(row,this.settings)}</output></button>`).join('')}</div>
       ${this.editor('')}
     </div>`;
   }
@@ -842,9 +859,11 @@ export class Calculator {
     let html=this.page==='home'?home(this.selected):this.bar()+this.documents.panels(content);
     if (this.popup) html+=popupHTML(this.popup);
     if (this.error) html += `<div role="alert" class="lcd-error">${escape(this.error)}</div>`;
+    this.documents.stopPreviews();
     display.innerHTML = html;
-    if (this.page==='sorter') this.documents.focusPage();
+    if (this.page==='sorter') this.documents.sorting.focus();
     if (display.querySelector('.other-graph')) this.documents.drawPreviews();
+    if (this.popup?.kind==='catalog') this.popup.scroll();
     const tape = display.querySelector('.tape');
     if (tape) tape.scrollTop = tape.scrollHeight;
     const entry = display.querySelector('.entry');

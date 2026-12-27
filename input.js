@@ -22,12 +22,15 @@ function clickSound() {
 export function connectInput(emu) {
   const latch = {Control:false,Shift:false};
   let pending = [];
+  let heldSelect;
   function setModifier(k, value) {
     latch[k] = value;
     pad.latch(k,value);
     if (emu.personal) emu.machine?.send('key',{id:k==='Control'?86:85,down:value});
   }
   function clear() {
+    if (heldSelect) clearTimeout(heldSelect.timer);
+    heldSelect=null;
     for (const key of Object.keys(latch)) if (latch[key]) setModifier(key,false);
     pending.forEach(clearTimeout);
     pending = [];
@@ -63,11 +66,25 @@ export function connectInput(emu) {
         if (id !== undefined) emu.machine.send('key',{id,down:true});
         if (latch.Control || latch.Shift) pending.push(setTimeout(clear,140));
       } else {
+        if (k==='select' && event.type==='pointerdown' && !latch.Control && !event.ctrlKey &&
+            emu.calc.page==='sorter' && !emu.calc.popup && !emu.calc.documents.sorting.grabbing) {
+          const current=emu.calc;
+          heldSelect={current,timer:setTimeout(()=>{
+            clear();
+            if (current===emu.calc && current.page==='sorter' && !$('dialog').open) current.key('select',true,false);
+          },470)};
+          return;
+        }
         emu.calc.key(k,latch.Control || event.ctrlKey,latch.Shift || event.shiftKey);
         clear();
       }
     },
     release(k,id) {
+      if (k==='select' && heldSelect) {
+        const {current}=heldSelect;
+        clear();
+        if (current===emu.calc && current.page==='sorter' && !$('dialog').open) current.key('select',false,false);
+      }
       if (emu.personal && emu.on && id !== undefined && !latch[k]) emu.machine.send('key',{id,down:false});
     },
   });

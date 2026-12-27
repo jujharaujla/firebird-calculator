@@ -1,3 +1,4 @@
+import {validUnit} from './units.js';
 import { validRatio, numeric } from './rational.js';
 import { emptySheet, readSheet } from './sheet.js';
 export const pages = ['home','calculate','graph','geometry','table','stats','notes','science','sheet','blank','sorter','data','program'];
@@ -19,7 +20,7 @@ export function newSheet(title = 'Scratchpad') {
 export function blankWorkspace() {
   return {
     version: 3, screen: 'home', active: 0, current: 0, documents: [newSheet()], folders: [],
-    settings: { ...settingsFor(), white:true, sound:false, brightness:100 },
+    settings: { ...settingsFor(), white:true, firebird:false, sound:false, brightness:100 },
   };
 }
 
@@ -173,7 +174,7 @@ export function restore(raw) {
   if (![2,3].includes(raw?.version) || !Array.isArray(raw.documents) || !raw.documents.length || raw.documents.length>51) {
     throw Error('Choose a Firebird workspace backup from this version.');
   }
-  result.settings={...settingsFor(raw.settings),white:raw.version===2 || raw.settings?.white!==false,sound:raw.settings?.sound===true,
+  result.settings={...settingsFor(raw.settings),white:raw.version===2 || raw.settings?.white!==false,firebird:raw.settings?.firebird===true,sound:raw.settings?.sound===true,
     brightness:clamp(Math.round(finite(raw.settings?.brightness,100)/10)*10,40,120)};
   result.active=index(raw.active,raw.documents.length);
   result.current=result.active || index(raw.current,raw.documents.length);
@@ -207,7 +208,7 @@ function readPane(item,named) {
     doc.input = string(item.input);
     doc.last = validApp(item.last) && (named || item.last!=='blank') ? item.last : 'calculate';
     doc.history = item.history.slice(-120).filter(row => row && typeof row.q === 'string' && Number.isFinite(row.v))
-      .map(row => ({q:string(row.q),v:row.v,...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})}));
+      .map(row => ({q:string(row.q),v:row.v,...(validUnit(row.unit)?{unit:row.unit}:{}),...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})}));
     doc.program.source=string(item.program?.source,12000);
     doc.program.output=string(item.program?.output,6000);
     doc.data.input=string(item.data?.input);

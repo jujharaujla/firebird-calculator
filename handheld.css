@@ -379,3 +379,58 @@ body.wide .device .face.personal-art {height:140cqw;}
   body.wide .personal-art .display-frame {position:relative;z-index:1;padding:3cqw 3.5cqw;background:#151619;}
   body.wide .personal-art #screen {width:100%;margin:0;}
 }
+
+/* Firebird desktop. Key positions and both states are produced by the Qt
+   controls used in Firebird for Mac. Keep the LCD and button DOM live. */
+body .device .face.firebird {
+  padding:0;background:#111;box-shadow:0 0 0 1px #111;
+  border-radius:0;--case-height:128.301887cqw;
+}
+.firebird::before,.firebird::after,.firebird .badge,.firebird #keypad button > *,
+.firebird #keypad *::before,.firebird #keypad *::after,.firebird .pad-outer > :not(.pad) {display:none;}
+.firebird #keypad {
+  position:relative;padding:0;width:100%;height:var(--case-height);
+  background:#444 url("./assets/qt-keys.png") 0 0/100% 100% no-repeat;
+}
+.firebird #keypad div:not(.pad) {display:contents;}
+.firebird #keypad .key,.firebird #keypad .pad {
+  position:absolute;border:0;margin:0;min-width:0;min-height:0;
+  padding:0;border-radius:0;transform:none;filter:none;box-shadow:none;background:none;
+}
+.firebird #keypad .key:is(:focus-visible,.latched,.pressed,:active) {
+  background:transparent url("./assets/qt-active.png") var(--origin)/var(--cover) no-repeat;
+}
+.firebird #keypad .pad button {border:0;box-shadow:none;}
+.firebird #keypad .pad .select {width:29.41176%;height:44.87179%;border-radius:2.5cqw;}
+.firebird #keypad .pad button.pressed {background:transparent;}
+.firebird #keypad .pad .pressed::after {
+  content:'';display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:3.77cqw;aspect-ratio:1;border-radius:100%;background:#edf200b3;
+}
+.firebird #keypad .key:focus-visible {outline:2px solid #68cce0;}
+@media(hover:hover) {
+  .firebird #keypad .key:hover {background:transparent url("./assets/qt-active.png") var(--origin)/var(--cover) no-repeat;}
+}
+body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin:0;border-radius:0;box-shadow:none;}
+.firebird #screen::after {display:none;}
+@media (min-width:810px),(min-width:560px) and (max-height:500px) {
+  body.wide .firebird .display-frame {border-radius:0;background:#111;padding:0;box-shadow:0 0 0 1px #161616;}
+}
+
+/* On narrow displays the enlarged view remains stacked. Reserve space for
+   the rail instead of letting it intercept a touch on the keypad. */
+@media (max-width:809px) and (min-height:501px), (max-width:559px) {
+  body.wide .stage:has(.firebird) {
+    --unit:min(94vw,440px,max(204px,calc((100svh - 153px)*.49)));
+  }
+  body.wide .stage:has(.firebird) .tool-rail {position:relative;bottom:auto;}
+}
+@media (max-width:559px) and (max-height:646px), (max-width:650px) and (min-height:501px) and (max-height:646px) {
+  body.wide .stage:has(.firebird) {
+    --unit:min(calc(100vw - 70px),max(184px,calc((100svh - 70px)*.49)));
+    margin-right:50px;
+  }
+  body.wide .stage:has(.firebird) nav.tool-rail {
+    position:absolute;left:calc(100% + 10px);right:auto;
+  }
+}

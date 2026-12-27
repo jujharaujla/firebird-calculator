@@ -72,7 +72,6 @@
 }
 .home-menu button b { font-weight:inherit; width:5.63cqw; }
 #display .home-menu button.highlight { background:#2077c9; color:#fff; font-weight:410; }
-.home-menu button:hover:not(.highlight) { box-shadow:inset 0 0 0 .32cqw #53718a; }
 .app-strip {
   display:grid;
   grid-template-columns:repeat(7,10.625cqw);
@@ -247,14 +246,14 @@
 #display .fault button { border-radius:1.6cqw; padding:2.5cqw; background:#2961c6; color:white; }
 
 /* Math templates keep their baseline when nested in another field. */
-#display :is(.entry-text,.template-grid,.history) .ratio {
+#display :is(.entry-text,.template-grid,.history,.small-equation) .ratio {
   display:inline-flex; flex-direction:column; align-items:stretch;
   vertical-align:middle; line-height:1.05; font-size:.9em; margin:.11em .08em;
 }
-#display :is(.entry-text,.template-grid,.history) .ratio > span {
+#display :is(.entry-text,.template-grid,.history,.small-equation) .ratio > span {
   text-align:center; padding:.05em .15em; min-width:.84em;
 }
-#display :is(.entry-text,.template-grid,.history) .ratio > span:first-child { border-bottom:.065em solid currentColor; }
+#display :is(.entry-text,.template-grid,.history,.small-equation) .ratio > span:first-child { border-bottom:.065em solid currentColor; }
 #display .ratio .ratio { font-size:.88em; }
 #display :is(.entry-text,.template-grid,.history) sup { font-size:.7em; line-height:1; vertical-align:.58em; }
 #display :is(.entry-text,.template-grid,.history) sub { font-size:.7em; line-height:1; }

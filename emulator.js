@@ -5,7 +5,7 @@ import { validatePair, validateDocument } from './engine.js';
 import { readUpdate } from './updates.js';
 import { blankWorkspace, restore } from './workspace.js';
 import { Calculator } from './calculator.js';
-import { prepareArtwork, useArtwork } from './artwork.js';
+import { prepareArtwork, useArtwork, showFirebird } from './artwork.js';
 
 export function modelName(product) {
   return ({12:'CAS+',13:'Lab Cradle',14:'Touchpad',15:'CX CAS',16:'CX',17:'CM CAS',18:'CM',
@@ -51,7 +51,8 @@ export class Emulator {
     if (this.on && !this.personal) this.calc.render();
   }
   applyDevice() {
-    const {white,brightness}=this.work.settings;
+    const {white,brightness,firebird}=this.work.settings;
+    showFirebird(firebird);
     document.body.classList.toggle('white',white);
     $('screen').style.filter=brightness===100?'none':'brightness('+brightness+'%)';
   }

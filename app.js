@@ -208,6 +208,19 @@ async function start() {
     await emu.loadProfile();
     notice('Saved calculator unavailable. Running in a temporary session.',true);
   }
+  const view=new URLSearchParams(location.search).get('view');
+  if (view==='firebird' || view==='handheld') {
+    emu.work.settings.firebird=view==='firebird';
+    emu.applyDevice();
+    // A one-time link can select the view. A later choice in Handheld
+    // Setup must still take effect when the page is reloaded.
+    if (location.protocol!=='file:') {
+      const url=new URL(location.href);
+      url.searchParams.delete('view');
+      history.replaceState(null,'',url);
+    }
+    emu.changed();
+  }
   initialized = true;
   setInterval(()=>{
     if (emu.on && emu.personal && !emu.busy && !emu.importing && !document.hidden) {
