@@ -4,7 +4,9 @@ import { modelName } from './emulator.js';
 import { Machine } from './machine.js';
 import { readUpdate } from './updates.js';
 import { importArtwork } from './resources.js';
-import { prepareArtwork, useArtwork, artworkLabel, hasSkin, usingSkin, toggleSkin } from './artwork.js';
+import { importMac } from './desktop.js';
+import { macPackage } from './mac-package.js';
+import { prepareArtwork, useArtwork, artworkLabel, artworkStatus, hasSkin, usingSkin, toggleSkin, hasMacSkin, macTheme } from './artwork.js';
 import { validatePair, validateDocument, MiB } from './engine.js';
 import { blankWorkspace, newBook, restore, pretty } from './workspace.js';
 import { browse, saveAs } from './library.js';
@@ -15,6 +17,8 @@ const terms = '<a target="_blank" rel="noopener" href="./terms.html">Terms &amp;
 const privacy = '<a target="_blank" rel="noopener" href="./privacy.html">Privacy &amp; cookies</a>';
 const check = (name,label,attrs='') => `<label class="check"><input type="checkbox" name="${name}" ${attrs}><span>${label}</span></label>`;
 const submit = (name,kind='primary') => `<button type="submit" class="${kind}">${name}</button>`;
+const themeField=(selected=1)=>`<label>Theme<select name="theme">${['Original','Light','Outline'].map(
+  (name,i)=>`<option value="${i}" ${selected===i?'selected':''}>${name}</option>`).join('')}</select></label>`;
 const btn = (cmd,label,kind='secondary') => `<button type="button" data-action="${cmd}" class="${kind}">${label}</button>`;
 const row = (cmd,ico,label,info='',active=false) => `<button type="button" class="btn-row ${active?'active':''}" data-action="${cmd}">
   ${icon(ico)}<span><strong>${escape(label)}</strong>${info ? `<small>${escape(info)}</small>`:''}</span>${icon(active?'check':'arrow')}</button>`;
@@ -214,7 +218,7 @@ export class Panels {
       <p>Calculator &nbsp; ${escape($('model-label').textContent)}</p>
       <p>System &nbsp; ${escape($('mode').textContent)}</p>
       <p>Display &nbsp; 320 × 240</p>
-      ${artworkLabel()?`<p>Artwork &nbsp; ${usingSkin()?artworkLabel():'Original icons'}</p>`:''}
+      ${artworkStatus()?`<p>Artwork &nbsp; ${artworkStatus()}</p>`:''}
       <p>Documents &nbsp; ${count}</p>
       <p>Login &nbsp; ${escape(emu.storage.profile.name)}</p>
       <p>Storage &nbsp; ${emu.storage.available?'This browser':'Temporary'}</p>
@@ -227,7 +231,8 @@ export class Panels {
       const defaults=blankWorkspace().settings;
       Object.assign(emu.work.settings,defaults);
       if (emu.work.active) emu.calc.book.settings=newBook('',defaults).settings;
-      emu.applyDevice(); emu.changed();
+      await emu.changed();
+      emu.applyDevice();
       if (!emu.personal && emu.on) emu.calc.render();
     });
   }
@@ -240,15 +245,18 @@ export class Panels {
         <option value="dark" ${!device.white && !device.firebird && !usingSkin()?'selected':''}>Charcoal &amp; blue</option>
         <option value="firebird" ${device.firebird?'selected':''}>Firebird for Mac</option>
         ${hasSkin()?`<option value="original" ${usingSkin()?'selected':''}>${artworkLabel()}</option>`:''}</select></label>
+      ${hasMacSkin()?themeField(macTheme()):''}
       <label>Brightness<select name="brightness">${Array.from({length:9},(_,i)=>40+10*i).map(n=>`<option value="${n}" ${n===device.brightness?'selected':''}>${n}%</option>`).join('')}</select></label>
       ${check('sound','Key click',device.sound?'checked':'')}
       <div class="row">${btn('status','Status','link')}${btn('firmware','Firmware','link')}${submit('OK')}${btn('cancel','Cancel')}</div>
       </form>`,async data=>{
-        await toggleSkin(emu.storage,data.get('face')==='original');
+        await toggleSkin(emu.storage,data.get('face')==='original',data.has('theme')?+data.get('theme'):undefined);
         const face=data.get('face');
         Object.assign(device,{white:['original','firebird'].includes(face)?device.white:face==='white',
           firebird:face==='firebird',sound:data.has('sound'),brightness:+data.get('brightness')});
-        emu.applyDevice(); emu.changed(); close();
+        await emu.changed();
+        emu.applyDevice();
+        close();
       });
   }
   settings() {
@@ -279,9 +287,12 @@ export class Panels {
           mode:data.get('mode'),digits:fixed?12:+digits,fixed:fixed?+digits.slice(3):null,exponent:data.get('exponent')});
         if (data.has('default')) Object.assign(this.emu.work.settings,s);
         this.emu.calc.marker = null;
-        this.emu.changed();
-        if (this.emu.on && !this.emu.personal) this.emu.calc.render();
+        // Dismiss synchronously. While a modal is open the keyboard belongs
+        // to it, so an encrypted write must not swallow the next expression.
+        const written=this.emu.changed();
         close();
+        if (this.emu.on && !this.emu.personal) this.emu.calc.render();
+        return written;
       });
   }
   firmware() {
@@ -292,6 +303,7 @@ export class Panels {
       ${kit?`<div class="row">${btn('cold','Cold boot')}${btn('flash-export','Export flash')}</div>`:''}
       ${row('setup','upload',kit?'Replace firmware':'Use my firmware','Choose a matching Boot1 ROM and prepared flash.')}
       ${row('os-update','upload','CX II OS update','Use original artwork, prepare flash or send an update.')}
+      ${row('mac-display','keyboard','Mac software','Use an original keypad, Catalog or OS update.')}
       ${row('device-settings','settings','Faceplate & display','CX II, Firebird for Mac or your original artwork.')}
       ${artworkLabel()?row('clear-artwork','trash','Remove display artwork',artworkLabel()+' · Return to the standard display.'):''}
       ${kit?.backup?row('restore-flash','save','Restore previous flash',new Date(kit.backup).toLocaleString()):''}
@@ -335,8 +347,90 @@ export class Panels {
         await this.transfer(file,true);
       });
   }
+  macDisplay() {
+    const body=dialog('Mac Software',`<form data-panel="mac-source" class="panel-form">
+      <p>TI-Nspire CX Premium Teacher 6.4.0.74 for Mac</p>
+      <label class="installer">Choose a .dmg or .pkg<input id="mac-installer" name="installer" type="file" accept=".dmg,.pkg" required></label>
+      <label>Calculator<select name="family">
+        <option value="29">CX II</option><option value="28">CX II CAS</option><option value="30">CX II-T</option></select></label>
+      <label>Use<select name="mode">
+        <option value="display">Keypad &amp; Catalog</option>
+        <option value="update">Original OS update</option></select></label>
+      <div class="row">${btn('mac-files','Installed files…','link')}${submit('Next')}</div>
+    </form>`,async data=>this.macOptions(data.get('installer'),+data.get('family'),data.get('mode')==='update'));
+    const field=body.querySelector('#mac-installer');
+    body.querySelector('form').ondragover=e=>{e.preventDefault();};
+    body.querySelector('form').ondrop=e=>{
+      e.preventDefault();
+      if (e.dataTransfer.files.length!==1) return showError(Error('Drop one disk image or installer.'));
+      field.files=e.dataTransfer.files;
+      field.focus();
+    };
+  }
+  macOptions(file,family,os) {
+    const model=modelName(family<<4);
+    const body=dialog((os?'OS Update · ':'Mac Display · ')+model,`<form data-panel="mac-options" class="panel-form">
+      ${os?'<p>Read the original update for this model. You will choose what to do with it next. No installation starts here.</p>':`
+        ${themeField()}
+        ${this.storage.available?check('remember','Save artwork with this profile','checked'):'<p>Temporary session</p>'}
+        <p>The drawing, keys and Catalog change. The calculator engine stays the same.</p>`}
+      <p>Read locally. No upload or installer launch.</p>
+      ${check('agree',`I have permission to use these resources and agree to the ${terms}.`,'required')}
+      <div class="row">${btn('mac-display','Back')}${submit(os?'Read update':'Apply')}</div>
+      </form>`,async(data,form)=>{
+        const progress=form.querySelector('[type=submit]');
+        const back=form.querySelector('[data-action=mac-display]');
+        const original=progress.textContent;
+        const controller=new AbortController();
+        back.dataset.stop='true';
+        back.textContent='Cancel';
+        back.onclick=e=>{
+          e.stopPropagation();
+          controller.abort();
+          close();
+        };
+        const report=p=>{
+          controller.signal.throwIfAborted();
+          progress.textContent=p===100?'Checking…':'Reading '+p+'%';
+        };
+        report(0);
+        try {
+          const {update,jar,zip}=await macPackage(file,family,os,report);
+          if (os) {
+            const info=await readUpdate(update);
+            if (!controller.signal.aborted) this.updateOptions(update,info);
+          } else {
+            const bytes=await importMac(jar,zip,+data.get('theme'));
+            if (!controller.signal.aborted) await this.applyArtwork(bytes,data.has('remember'),controller.signal);
+          }
+        } catch(e) {
+          if (!controller.signal.aborted) throw e;
+        } finally {
+          delete back.dataset.stop;
+          back.disabled=false;
+          back.onclick=null;
+          back.textContent='Back';
+          progress.textContent=original;
+        }
+      });
+    body.querySelector('[type=submit]').setAttribute('aria-live','polite');
+  }
+  macFiles() {
+    dialog('Mac Application Files',`<form data-panel="mac-display">
+      <p>In Finder, choose Show Package Contents on your authorized TI-Nspire CX Premium Teacher 6.4.0.74 app. Open Contents.</p>
+      <label>Java / docfw.jar<input id="mac-jar" name="jar" type="file" accept=".jar" required></label>
+      <label>Resources / res / res.zip (optional)<input id="mac-res" name="resources" type="file" accept=".zip"></label>
+      ${themeField()}
+      <p>res.zip adds icons and the Catalog. Only the artwork and selected references are used. No Java code runs. The calculator engine stays the same.</p>
+      ${this.storage.available?check('remember','Save artwork with this profile','checked'):'<p>Temporary session</p>'}
+      ${check('agree',`I have permission to use these resources and agree to the ${terms}.`,'required')}
+      <div class="row">${btn('mac-display','Back')}${submit('Apply')}</div></form>`,async data=>{
+        const bytes=await importMac(data.get('jar'),data.get('resources'),+data.get('theme'));
+        await this.applyArtwork(bytes,data.has('remember'));
+      });
+  }
   artwork(update) {
-    const {emu,storage}=this;
+    const {storage}=this;
     const model=update.family===28?'CX CAS':'CX';
     dialog('Display Artwork',`<form data-panel="artwork">
       <label>Display<select name="appearance">
@@ -349,15 +443,24 @@ export class Panels {
       ${check('agree',`I have permission to use these resources and agree to the ${terms}.`,'required')}
       <div class="row">${btn('cancel','Cancel')}${submit('Apply')}</div></form>`,async data=>{
         const bytes=await importArtwork(update,data.get('appearance')==='case',data.has('catalog'));
-        const next=await prepareArtwork(bytes);
-        if (storage.available) await storage.save({artwork:data.has('remember')?bytes:null});
-        emu.work.settings.firebird=false;
-        useArtwork(next);
-        emu.applyDevice(); emu.changed();
-        if (emu.calc?.popup?.kind==='catalog') emu.calc.popup=null;
-        close();
-        if (emu.on && !emu.personal) emu.calc.render();
+        await this.applyArtwork(bytes,data.has('remember'));
       });
+  }
+  async applyArtwork(bytes,remember,signal) {
+    const {emu,storage}=this;
+    const next=await prepareArtwork(bytes);
+    if (signal?.aborted) return;
+    const stop=$('dialog').querySelector('[data-stop]');
+    if (stop) stop.disabled=true;
+    next.temporary=!remember;
+    if (storage.available && remember) await storage.save({artwork:bytes});
+    emu.work.settings.firebird=false;
+    await emu.changed();
+    useArtwork(next);
+    emu.applyDevice();
+    if (emu.calc?.popup?.kind==='catalog') emu.calc.popup=null;
+    close();
+    if (emu.on && !emu.personal) emu.calc.render();
   }
   async clearArtwork() {
     if (this.storage.available) await this.storage.save({artwork:null});
@@ -480,6 +583,7 @@ export class Panels {
         <div><h3>Lists &amp; Spreadsheet</h3><p>Tap the grid tile on Home. Enter numbers in A1 and A2. In B1, try <strong>=sum(A1:A2)</strong>. Tap the cell name to edit, Enter to save, or Esc to discard an edit. Menu opens column statistics and CSV export.</p></div>
         <div><h3>Use the keys</h3><p>Press ctrl once, then the key under a blue label. For √, press ctrl then x². Use the touchpad arrows and center key to select menu items.</p></div>
         <div><h3>Firebird for Mac</h3><p>In Home → Settings → Handheld Setup, choose the Firebird for Mac faceplate to use the original Qt keypad. Your calculations and documents stay open.</p></div>
+        <div><h3>Mac software</h3><p>Choose Mac software in the model menu. Select an authorized Premium Teacher 6.4.0.74 disk image or package, then choose a model. The desktop drawings and references load locally. Use Original OS update for the handheld package included with the app.</p></div>
         <div><h3>Catalog</h3><p>Press F5 and a number from 1 to 6. Jump with a letter, use Tab to highlight help or Wizards On, and press Enter. For unit conversions, choose tab 3 and Conversion Assistant.</p></div>
         <div><h3>Original artwork</h3><p>Choose CX II OS update in the model menu. Check your authorized 6.4.0.74 update and select Use display artwork. Apply its icons and optional Catalog to the CX II shell or use its original CX or CX CAS skin. The engine stays the same.</p></div>
         <div><h3>Open TI documents</h3><p>In the model menu, choose your own compatible firmware. After it boots, use Documents to send a .tns file. The built-in software supports numeric math and graphing, without TI OS or symbolic CAS.</p></div>

@@ -173,6 +173,9 @@ export class Storage {
             for (let i=0;i<chunks;i++) store.put(data.slice(i*chunkSize,(i+1)*chunkSize),[name,i]);
           } else store.put(value, name);
         }
+        // Submit all queued changes immediately, including a navigation
+        // followed by a reload. Complete and abort still decide the result.
+        tx.commit?.();
       } catch (err) {
         try { tx.abort(); } catch { /* Some storage failures already aborted it. */ }
         reject(err);
@@ -200,7 +203,7 @@ export class Storage {
     const key = await derive(password, salt);
     const changes = [];
     if (create) {
-      profile = { name, salt, check: await pack(key, id, id), terms: '2026-12-20' };
+      profile = { name, salt, check: await pack(key, id, id), terms: '2026-12-27' };
       changes.push(['profile:' + id, profile]);
       if (work) changes.push([id + ':workspace', await pack(key, id + ':workspace', work)]);
     } else {

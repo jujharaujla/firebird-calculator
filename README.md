@@ -1,6 +1,6 @@
 # Firebird Calculator
 
-[**CX II handheld**](https://jujharaujla.github.io/firebird-calculator/?view=handheld) · [**Firebird for Mac keypad**](https://jujharaujla.github.io/firebird-calculator/?view=firebird)
+[**CX II handheld**](https://jujharaujla.github.io/firebird-calculator/?view=handheld) · [**Firebird for Mac keypad**](https://jujharaujla.github.io/firebird-calculator/?view=firebird) · [**Import Mac artwork**](https://jujharaujla.github.io/firebird-calculator/?view=mac)
 
 Switch between the handheld and the original Firebird 1.6 Qt keypad in **Home → Settings → Handheld Setup**. Both use the same documents and calculator.
 
@@ -11,6 +11,8 @@ Auto mode preserves exact fractions. **Ctrl+Enter** gives a decimal. **Home → 
 **Home → Browse** opens My Documents. The Menu key provides folder and file actions. Press **Ctrl+S** to name a new document. Use **doc → 5** for page layout or **Ctrl+4 / Ctrl+6** to group or separate pages. In Page Sorter, press **Ctrl+Enter** to pick up a page, use the arrows, then Enter to place it.
 
 In Calculate, press **F5** for Catalog. Use numbers 1 through 6 to select a tab. Try **3 → Conversion Assistant** or enter `12_in->_ft` to convert inches to feet.
+
+For the original Mac drawings, choose **Mac software** in the model menu. Open an authorized Premium Teacher 6.4.0.74 Mac `.dmg` or `.pkg` locally and select **Keypad & Catalog → Next**. Choose Light, Original or Outline, review the permission notice, then Apply. It loads the actual drawing for each layout without installing the application or running its native engine. The separate **Original OS update** option reads the handheld update for the selected model.
 
 To use the artwork from an authorized CX II, CX II CAS or CX II-T 6.4.0.74 update, open the model menu and choose **CX II OS update → Check file → Use display artwork**. Keep the white CX II shell with the original icons or use the update’s CX or CX CAS drawing. The optional original Catalog includes reference entries for functions that require a compatible TI OS. Reselect the file to add the Catalog to an older profile. The file is read locally. This display option leaves the calculator engine unchanged.
 

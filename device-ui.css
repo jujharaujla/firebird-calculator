@@ -90,6 +90,11 @@
 #dialog .shortcut-list > div { font-size:4cqw;gap:1.2cqw; }
 #dialog kbd { font:3.6cqw Arial; padding:.45cqw 1cqw; border-radius:.55cqw; }
 #dialog :is(.dialog-form,.panel-form) label:not(.check) { display:grid;grid-template-columns:43% 1fr; align-items:center; gap:1cqw; }
+#dialog form[data-panel=mac-source] label.installer {grid-template-columns:1fr;}
+#dialog form:is([data-panel=mac-source],[data-panel=mac-options]) {gap:1.25cqw;}
+#dialog form:is([data-panel=mac-source],[data-panel=mac-options]) label:not(.check,.installer) {grid-template-columns:33% 1fr;}
+#dialog form:is([data-panel=mac-source],[data-panel=mac-options]) p {margin:0;}
+#dialog form[data-panel=mac-options][aria-busy=true] :is(label,input,select) {pointer-events:none;}
 #screen #dialog:is([data-type=settings],[data-type=settings-menu],[data-type=device],[data-type=analysis]) {height:100%;}
 #dialog:is([data-type=settings],[data-type=settings-menu],[data-type=device]) #dialog-body {
   padding:1.8cqw 1.2cqw 1.05cqw; flex:1;

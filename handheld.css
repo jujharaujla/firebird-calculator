@@ -328,7 +328,6 @@ body.white #screen { box-shadow:0 0 0 .23cqw #191a1c,inset 0 .2cqw .3cqw #0003; 
 }
 @media (max-width:650px) and (min-height:501px), (max-width:559px) {
   body.wide .face { padding: 0 8.35cqw 1.1cqw; }
-  body.wide .tool-rail { position: sticky; bottom: 5px; }
 }
 @media (max-width:650px) and (max-height:736px) {
   body:not(.wide) .stage { --unit: min(94vw, max(238px,calc((100svh - 114px)*.48))); }
@@ -375,9 +374,35 @@ body:not(.wide) .personal-art .display-frame {position:absolute;top:var(--lcd-to
 body:not(.wide) .personal-art #screen {width:100%;margin:0;border-radius:0;box-shadow:0 0 0 .25cqw #161616;}
 body.wide .device .face.personal-art {height:140cqw;}
 @media (max-width:809px) and (min-height:501px), (max-width:559px) {
-  body.wide .device .face.personal-art {height:217cqw;background-size:100% var(--case-height);}
+  body.wide .device .face.personal-art {background-size:100% var(--case-height);}
   body.wide .personal-art .display-frame {position:relative;z-index:1;padding:3cqw 3.5cqw;background:#151619;}
   body.wide .personal-art #screen {width:100%;margin:0;}
+}
+
+/* Personal Mac artwork includes a separate drawing for the expanded display.
+   The invisible, focusable buttons use the touch targets in that drawing. */
+.device .face.desktop-art {background:none;}
+.desktop-drawing {position:absolute;left:0;bottom:0;width:100%;pointer-events:none;}
+.desktop-art .keypad-only,body.wide .desktop-art .full-case {display:none;}
+.desktop-art #keypad button:is(:hover,.pressed,.latched,:active) {background:none;box-shadow:none;}
+.desktop-art #keypad button:focus-visible {outline:.65cqw solid #0898ed;outline-offset:-.3cqw;}
+body:not(.wide) .desktop-art #screen {box-shadow:none;}
+body.wide .device .face.desktop-art {height:var(--mac-keys);}
+body.wide .desktop-art .keypad-only {display:block;}
+body.wide .desktop-art #keypad {height:var(--mac-keys);}
+body.wide .desktop-art #keypad :is(.key,.pad) {
+  left:var(--wide-x)!important;top:var(--wide-y)!important;
+  width:var(--wide-w)!important;height:var(--wide-h)!important;
+}
+@media (min-width:810px), (min-width:560px) and (max-height:500px) {
+  body.wide .stage:has(.desktop-art) {
+    --unit:min(500px,calc((100vw - 148px)*.365),max(205px,calc((100svh - 162px)*.64)));
+  }
+}
+@media (min-width:560px) and (max-height:500px) {
+  body.wide .stage:has(.desktop-art) {
+    --unit:min(calc((100vw - 84px)*.365),max(149px,calc((100svh - 84px)*.64)));
+  }
 }
 
 /* Firebird desktop. Key positions and both states are produced by the Qt
@@ -417,20 +442,54 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
   body.wide .firebird .display-frame {border-radius:0;background:#111;padding:0;box-shadow:0 0 0 1px #161616;}
 }
 
-/* On narrow displays the enlarged view remains stacked. Reserve space for
-   the rail instead of letting it intercept a touch on the keypad. */
+/* Fit the keys below the larger LCD in portrait. Reserve a column for
+   the tools on short phones, and put them on their own row otherwise. */
 @media (max-width:809px) and (min-height:501px), (max-width:559px) {
-  body.wide .stage:has(.firebird) {
-    --unit:min(94vw,440px,max(204px,calc((100svh - 153px)*.49)));
+  body.wide .stage {
+    --available:calc(100svh - 143px);
+    --span:95vw;
+    --unit:min(var(--span),440px,max(170px,calc(var(--available)*.46)));
   }
-  body.wide .stage:has(.firebird) .tool-rail {position:relative;bottom:auto;}
+  body.wide .stage:has(.firebird) {
+    --unit:min(calc(var(--span)*.843),440px,max(170px,calc(var(--available)*.46)));
+  }
+  body.wide .firebird .display-frame {position:relative;left:-9cqw;width:118cqw;}
+  body.wide .stage:has(.personal-art) {
+    --unit:min(calc(var(--span)*.885),440px,max(166px,calc(var(--available)*.438)));
+  }
+  body.wide .stage:has(.desktop-art) {
+    --unit:min(calc(var(--span)*.885),440px,max(162px,calc(var(--available)*.414)));
+  }
+  body.wide .device .face.personal-art {height:228cqw;}
+  body.wide .device .face.desktop-art {height:calc(87cqw + var(--mac-keys));}
+  body.wide .personal-art .display-frame {left:-6cqw;width:112cqw;padding:3cqw 2cqw;}
+}
+@media (min-width:651px) and (max-width:809px) and (min-height:501px) {
+  body.wide .stage {--available:calc(100svh - 120px);}
+  body.wide .stage .tool-rail {left:calc(100% + 51px);}
+}
+@media (max-width:650px) and (min-height:647px) {
+  body.wide .stage nav.tool-rail {position:relative;bottom:auto;}
+}
+@media (max-width:650px) and (min-height:647px) and (max-height:736px) {
+  body.wide .stage {--available:calc(100svh - 112px);}
 }
 @media (max-width:559px) and (max-height:646px), (max-width:650px) and (min-height:501px) and (max-height:646px) {
-  body.wide .stage:has(.firebird) {
-    --unit:min(calc(100vw - 70px),max(184px,calc((100svh - 70px)*.49)));
+  body.wide .stage {
+    --span:calc(100vw - 70px);--available:calc(100svh - 62px);
     margin-right:50px;
   }
-  body.wide .stage:has(.firebird) nav.tool-rail {
+  body.wide .stage nav.tool-rail {
     position:absolute;left:calc(100% + 10px);right:auto;
   }
+  body.wide .stage:has(.firebird,.personal-art) nav.tool-rail {
+    left:calc(100% + 13px);
+    top:calc(100% - var(--unit)*.64);
+  }
+}
+@media (min-width:560px) and (max-height:500px) {
+  body:not(.wide) .stage {--unit:max(118px,calc((100svh - 78px)*.47));}
+}
+@media (min-width:651px) and (min-height:501px) and (max-height:665px) {
+  body:not(.wide) .stage {--unit:calc((100svh - 120px)*.47);}
 }

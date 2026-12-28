@@ -5,6 +5,7 @@ import { Panels, confirm } from './panels.js';
 import { connectInput } from './input.js';
 import { capture } from './capture.js';
 import { emptySheet } from './sheet.js';
+import { hasMacSkin, toggleSkin } from './artwork.js';
 
 insertIcons();
 const storage = new Storage();
@@ -128,6 +129,8 @@ async function run(cmd) {
     case 'resume': return activate('saved');
     case 'setup': return panels.setup();
     case 'os-update': return panels.update();
+    case 'mac-display': return panels.macDisplay();
+    case 'mac-files': return panels.macFiles();
     case 'clear-artwork': return panels.clearArtwork();
     case 'restore-flash': return confirm('Restore previous flash?',
       'Replace the current firmware and its documents with the copy saved just before the last OS transfer. This consumes that copy.',
@@ -170,6 +173,8 @@ document.addEventListener('click',event=>{
 });
 $('close-dialog').onclick = () => {
   if (emu.importing) return action('cancel-import');
+  const stop=$('dialog').querySelector('[aria-busy="true"] [data-stop]');
+  if (stop) return stop.click();
   if ($('dialog').querySelector('[aria-busy="true"]') || emu.busy) return;
   close();
 };
@@ -209,9 +214,15 @@ async function start() {
     notice('Saved calculator unavailable. Running in a temporary session.',true);
   }
   const view=new URLSearchParams(location.search).get('view');
-  if (view==='firebird' || view==='handheld') {
-    emu.work.settings.firebird=view==='firebird';
-    emu.applyDevice();
+  if (['mac','firebird','handheld'].includes(view)) {
+    if (view==='mac' && !hasMacSkin()) panels.macDisplay();
+    else {
+      emu.work.settings.firebird=view==='firebird';
+      if (view==='handheld') emu.work.settings.white=true;
+      if (view!=='firebird') await toggleSkin(storage,view==='mac').catch(showError);
+      await emu.changed();
+      emu.applyDevice();
+    }
     // A one-time link can select the view. A later choice in Handheld
     // Setup must still take effect when the page is reloaded.
     if (location.protocol!=='file:') {
@@ -219,7 +230,6 @@ async function start() {
       url.searchParams.delete('view');
       history.replaceState(null,'',url);
     }
-    emu.changed();
   }
   initialized = true;
   setInterval(()=>{
@@ -238,6 +248,11 @@ start().catch(error => {
 });
 
 if ('serviceWorker' in navigator && document.documentElement.hasAttribute('data-release')) {
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      notice('Update ready. Save and reload to open it.');
+    },{once:true});
+  }
   navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{
     notice('Offline mode is unavailable. The calculator still works while online.');
   });

@@ -14,7 +14,7 @@ const cases={
 };
 cases[30]=cases[29];
 const invalid=()=>{throw Error('Unsupported artwork. Choose an original CX II 6.4.0.74 update.');};
-async function matches(bytes,hash) {
+export async function matches(bytes,hash) {
   if (!globalThis.crypto?.subtle) throw Error('Use HTTPS, localhost or the offline calculator to load artwork.');
   const digest=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')===hash;
@@ -22,15 +22,15 @@ async function matches(bytes,hash) {
 
 // A bounded reader for one deflated record in a nested archive. Read both
 // headers, cap stream output, and stop on any truncation or checksum error.
-export async function resourceFile(archive,path,limit) {
-  if (!(archive instanceof Uint8Array) || archive.length<22 || archive.length>8*1024*1024 ||
+export async function resourceFile(archive,path,limit,jar=false) {
+  if (!(archive instanceof Uint8Array) || archive.length<22 || archive.length>(jar?12:8)*1024*1024 ||
       !Number.isInteger(limit) || limit<1 || limit>1024*1024) invalid();
   const view=new DataView(archive.buffer,archive.byteOffset,archive.byteLength);
   const u32=i=>view.getUint32(i,true),u16=i=>view.getUint16(i,true);
   const text=(at,n)=>new TextDecoder().decode(archive.subarray(at,at+n));
   const end=archive.length-22,dir=u32(end+16),count=u16(end+10);
   if (u32(end)!==0x06054b50 || u32(end+4)!==0 || u16(end+20)!==0 ||
-      dir+u32(end+12)!==end || count!==u16(end+8) || !count || count>1024) invalid();
+      dir+u32(end+12)!==end || count!==u16(end+8) || !count || count>(jar?5000:1024)) invalid();
   let pos=dir,found;
   for(let i=0;i<count;i++) {
     if (pos+46>end || u32(pos)!==0x02014b50) invalid();
@@ -38,13 +38,22 @@ export async function resourceFile(archive,path,limit) {
     if (next>end) invalid();
     if (n===path.length && text(pos+46,n)===path) {
       const at=u32(pos+42), length=u32(pos+24), packed=u32(pos+20), method=u16(pos+10), crc=u32(pos+16);
+      const flags=u16(pos+8);
       if (found || !length || length>limit || !packed || packed>limit+4096 ||
           ![0,8].includes(method) || at+30+n>dir || u32(at)!==0x04034b50 ||
-          u16(pos+8)&~0x806 || u16(at+6)!==u16(pos+8) || u16(at+8)!==method ||
-          u32(at+14)!==crc || u32(at+18)!==packed || u32(at+22)!==length ||
+          flags&~(jar?0x80e:0x806) || u16(at+6)!==flags || u16(at+8)!==method ||
           u16(at+26)!==n || text(at+30,n)!==path) invalid();
       const start=at+30+n+u16(at+28);
       if (start+packed>dir) invalid();
+      // JAR writers can put sizes and CRC in a descriptor after the data.
+      let metadata=at+14;
+      if (flags&8) {
+        const after=start+packed;
+        if (method!==8 || after+16>dir || u32(after)!==0x08074b50 ||
+            u32(metadata)||u32(metadata+4)||u32(metadata+8)) invalid();
+        metadata=after+4;
+      }
+      if (u32(metadata)!==crc || u32(metadata+4)!==packed || u32(metadata+8)!==length) invalid();
       found={bytes:archive.subarray(start,start+packed),method,length,crc};
     }
     pos=next;
@@ -83,7 +92,7 @@ const catalogs={
 catalogs[30]=catalogs[29];
 const sizeOf=spec=>spec.lengths.reduce((sum,n)=>sum+n,0);
 const directory=['all','math','units','2dtemplates'];
-async function referenceTables({resources,embedded,family}) {
+export async function referenceTables({resources,embedded,family}) {
   const spec=catalogs[family], out=new Uint8Array(sizeOf(spec));
   let pos=0;
   for (const [i,length] of spec.lengths.entries()) {
@@ -135,7 +144,9 @@ export function readDirectory(bytes,tokens,text,kind) {
   });
 }
 
-async function decodeCatalog(bytes,spec) {
+export async function decodeCatalog(bytes,family) {
+  const spec=catalogs[family];
+  if (!spec) invalid();
   if (bytes.length!==sizeOf(spec) || !await matches(bytes,spec.hash)) invalid();
   let start=0;
   const sections=spec.lengths.map(length=>bytes.subarray(start,start+=length));
@@ -169,13 +180,13 @@ export async function validatedResources(buffer) {
   const start=2+iconSize, end=start+(bytes[1]&128?sizeOf(catalogs[family]):0);
   const icons=bytes.subarray(2,start),skin=bytes.subarray(end);
   if (!await matches(icons,iconHash) || skin.length && !await matches(skin,cases[family])) invalid();
-  const catalog=end>start?await decodeCatalog(bytes.subarray(start,end),catalogs[family]):null;
+  const catalog=end>start?await decodeCatalog(bytes.subarray(start,end),family):null;
   return {family,icons,catalog,enabled:bytes[0]===1,skin:skin.length?new TextDecoder().decode(skin):null};
 }
 
 // A little-endian offset table points to RGB565 pixels and an 8-bit alpha
-// plane. Keep these exact sizes for the native 320 × 240 calculator display.
-export function readIcon(bytes,id) {
+// plane on the handheld. Mac desktop resources store 32-bit RGBA instead.
+export function readIcon(bytes,id,desktop=false) {
   if (!(bytes instanceof Uint8Array) || bytes.length<12) invalid();
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const get=i=>d.getUint32(i,true);
@@ -184,8 +195,12 @@ export function readIcon(bytes,id) {
   const at=start+get(8+id*4), end=id+1<n?start+get(12+id*4):bytes.length;
   if (at+20>end || end>bytes.length) invalid();
   const width=get(at),height=get(at+4),count=width*height;
-  if (!count || width>128 || height>128 || get(at+8)!==0 || get(at+12)!==2*width ||
-      get(at+16)!==0x10010 || at+20+count*3>end || at+23+count*3<end) invalid();
+  if (!count || width>128 || height>128 || get(at+8)!==0) invalid();
+  if (desktop) {
+    if (get(at+12)!==4*width || get(at+16)!==0x10020 || at+20+count*4!==end) invalid();
+    return {width,height,rgba:new Uint8ClampedArray(bytes.buffer,bytes.byteOffset+at+20,count*4)};
+  }
+  if (get(at+12)!==2*width || get(at+16)!==0x10010 || at+20+count*3>end || at+23+count*3<end) invalid();
   const rgba=new Uint8ClampedArray(4*count);
   for (let i=0;i<count;i++) {
     const pixel=d.getUint16(at+20+i*2,true);

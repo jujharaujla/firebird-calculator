@@ -139,7 +139,10 @@ export class Calculator {
     this.marker = null;
     this.popup = null;
     this.error = '';
-    this.touch();
+    const saved=this.touch();
+    // Match the answer boundary when returning Home. A reload as soon as
+    // Home becomes visible should not restore the page we just left.
+    if (page==='home' && saved) return saved.then(()=>this.render());
     if (page==='blank') return this.openMenu('apps');
     this.render();
   }
