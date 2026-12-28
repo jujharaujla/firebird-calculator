@@ -8,11 +8,13 @@ Press **A** to calculate or **B** to graph. The calculator starts immediately in
 
 Auto mode preserves exact fractions. **Ctrl+Enter** gives a decimal. **Home → New** opens the application chooser. Press **doc → 4** to insert another page and **Ctrl+Up** to open the sorter. In Graphs, try `x^2`, then **Menu → 6 → 1** to find a zero or **Ctrl+T** for a table.
 
+Choose a math template and use Tab or the arrows to change fields. Examples include `sumSeq(n,n,3,7)`, `prodSeq(n,n,1,5)`, `nInt(sin(x),x,0,π)` in radians and `nDerivative(x^3,x=3,2)`. Use Up for earlier expressions and Right to select their answers, then Enter to copy. Shift and the arrows select part of a calculation.
+
 **Home → Browse** opens My Documents. The Menu key provides folder and file actions. Press **Ctrl+S** to name a new document. Use **doc → 5** for page layout or **Ctrl+4 / Ctrl+6** to group or separate pages. In Page Sorter, press **Ctrl+Enter** to pick up a page, use the arrows, then Enter to place it.
 
 In Calculate, press **F5** for Catalog. Use numbers 1 through 6 to select a tab. Try **3 → Conversion Assistant** or enter `12_in->_ft` to convert inches to feet.
 
-For the original Mac drawings, choose **Mac software** in the model menu. Open an authorized Premium Teacher 6.4.0.74 Mac `.dmg` or `.pkg` locally and select **Keypad & Catalog → Next**. Choose Light, Original or Outline, review the permission notice, then Apply. It loads the actual drawing for each layout without installing the application or running its native engine. The separate **Original OS update** option reads the handheld update for the selected model.
+Chrome can use TI-Nspire and TI-Nspire Sans fonts already installed on your computer. For the original Mac drawings, choose **Mac software** in the model menu. Open an authorized Premium Teacher 6.4.0.74 Mac `.dmg` or `.pkg` locally and select **Keypad & Catalog → Next**. Choose Light, Original or Outline, review the permission notice, then Apply. It loads the actual drawing for each layout without installing the application or running its native engine. The separate **Original OS update** option reads the handheld update for the selected model.
 
 To use the artwork from an authorized CX II, CX II CAS or CX II-T 6.4.0.74 update, open the model menu and choose **CX II OS update → Check file → Use display artwork**. Keep the white CX II shell with the original icons or use the update’s CX or CX CAS drawing. The optional original Catalog includes reference entries for functions that require a compatible TI OS. Reselect the file to add the Catalog to an older profile. The file is read locally. This display option leaves the calculator engine unchanged.
 

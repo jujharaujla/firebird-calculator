@@ -30,6 +30,7 @@ export function numeric(raw) {
   return Number(n)/Number(d);
 }
 const integer = value => value.d===1n ? value.n : unsupported();
+const floor = a => a.n/a.d-(a.n<0n && a.n%a.d ? 1n:0n);
 function factorial(n) {
   if (n<0n || n>65n) unsupported();
   let v=1n;
@@ -50,9 +51,10 @@ function call(name,args) {
   if (args.length===1) {
     if (name==='abs') return ratio(a.n<0n?-a.n:a.n,a.d);
     if (name==='sign') return ratio(a.n>0n?1n:a.n<0n?-1n:0n);
-    if (name==='int') return ratio(a.n/a.d);
-    if (name==='floor') return ratio(a.n/a.d-(a.n<0n && a.n%a.d ? 1n:0n));
-    if (name==='ceil') return ratio(a.n/a.d+(a.n>0n && a.n%a.d ? 1n:0n));
+    if (name==='ipart') return ratio(a.n/a.d);
+    if (name==='fpart') return ratio(a.n%a.d,a.d);
+    if (name==='floor'||name==='int') return ratio(floor(a));
+    if (name==='ceil'||name==='ceiling') return ratio(a.n/a.d+(a.n>0n && a.n%a.d ? 1n:0n));
     if (name==='sqrt' || name==='cbrt') {
       const fn = name==='sqrt' ? Math.sqrt:Math.cbrt;
       const power = name==='sqrt' ? 2n:3n;
@@ -66,9 +68,15 @@ function call(name,args) {
   } else if (args.length===2) {
     if (name==='min') return a.n*b.d<=b.n*a.d?a:b;
     if (name==='max') return a.n*b.d>=b.n*a.d?a:b;
+    if (name==='mod' || name==='remain' || name==='intdiv') {
+      if (!b.n && name!=='intdiv') return a;
+      const q=op('/',a,b);
+      const count=ratio(name==='mod'?floor(q):q.n/q.d);
+      return name==='intdiv'?count:op('-',a,op('*',count,b));
+    }
     const n=integer(a), r=integer(b);
     if (name==='gcd') return ratio(gcd(n,r));
-    if (name==='mod') return ratio(n%r);
+    if (name==='lcm') return n && r ? ratio((n<0n?-n:n)*(r<0n?-r:r)/gcd(n,r)) : ratio(0n);
     if (name==='ncr') return ratio(factorial(n),factorial(n-r)*factorial(r));
     if (name==='npr') return ratio(factorial(n),factorial(n-r));
   }
@@ -76,14 +84,50 @@ function call(name,args) {
 }
 export function exactValue(source,variables={},answer='0/1') {
   if (typeof source!=='string' || source.length>255 || /[.]/.test(source)) return null;
-  const raw = source.trim().toLowerCase().replaceAll('×','*').replaceAll('·','*')
+  const raw = source.trim().replace(/[∑Σ]/g,'sumseq').replace(/[∏Π]/g,'prodseq')
+    .toLowerCase().replaceAll('×','*').replaceAll('·','*')
     .replaceAll('÷','/').replaceAll('−','-').replaceAll('²','^2').replaceAll('√','sqrt').replaceAll('**','^');
   const tokens = raw.match(/\d+|[a-z]+|[^\s]/g) ?? [];
-  let i=0;
+  let i=0,work=25000;
+  const scope=new Map();
   const next=()=>tokens[i];
   const eat=k=>next()===k && (++i,true);
+  // Evaluate finite rational sequences only when every bound and term is
+  // exact. Never infer a ratio for a numerical integral or derivative.
+  function sequence(product,depth) {
+    const start=i;
+    let level=0;
+    while (i<tokens.length) {
+      const t=tokens[i++];
+      if (t==='(') level++;
+      if (t===')' && --level<0) unsupported();
+      if (t===',' && !level) break;
+    }
+    const end=i-1, variable=tokens[i++];
+    if (!/^[a-df-z]$/.test(variable) || !eat(',')) unsupported();
+    let low=integer(parse(0,depth)),high;
+    if (!eat(',')) unsupported();
+    high=integer(parse(0,depth));
+    if (!eat(')')) unsupported();
+    const after=i,previous=scope.get(variable),reverse=high<low;
+    if (reverse) [low,high]=[high+1n,low-1n];
+    if (high-low>BigInt(work)) unsupported();
+    let value=ratio(product?1n:0n);
+    for (let k=low;k<=high;k++) {
+      scope.set(variable,ratio(k));
+      i=start;
+      const term=parse(0,depth);
+      if (i!==end) unsupported();
+      value=op(product?'*':'+',value,term);
+    }
+    if (previous) scope.set(variable,previous);
+    else scope.delete(variable);
+    i=after;
+    if (!reverse) return value;
+    return product?op('/',ratio(1n),value):ratio(-value.n,value.d);
+  }
   function parse(min=0,depth=0) {
-    if (depth>64 || i>=tokens.length) unsupported();
+    if (--work<0 || depth>64 || i>=tokens.length) unsupported();
     const token = tokens[i++];
     let left;
     if (token==='-') {
@@ -95,7 +139,10 @@ export function exactValue(source,variables={},answer='0/1') {
       if (!eat(')')) unsupported();
     } else if (/^\d+$/.test(token)) left=ratio(BigInt(token));
     else if (token==='ans') left=stored(answer);
-    else if (/^[a-df-z]$/.test(token)) left=stored(variables[token]);
+    else if (/^[a-df-z]$/.test(token)) left=scope.get(token)??stored(variables[token]);
+    else if (['sum','sumseq','product','prodseq'].includes(token) && eat('(')) {
+      left=sequence(token.startsWith('p'),depth+1);
+    }
     else if (/^[a-z]{2,}$/.test(token) && eat('(')) {
       const args = [parse(0,depth+1)];
       if (eat(',')) args.push(parse(0,depth+1));

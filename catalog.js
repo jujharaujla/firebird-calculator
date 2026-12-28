@@ -9,29 +9,39 @@ const tabs=[
 ];
 // Keep the portable directory limited to operations usable in this engine.
 const groups=[
-  ['Number','abs ceil floor gcd int lcm max min mod round sign'],
+  ['Number','abs ceil floor fPart gcd int intDiv iPart lcm max min mod remain round sign'],
   ['Angle','deg rad'],
-  ['Trigonometry','acos asin atan atan2 cos cosh sin sinh tan tanh'],
+  ['Trigonometry','acos acot acsc asec asin atan atan2 cos cot csc sec sin tan'],
+  ['Hyperbolic','acosh acoth acsch asech asinh atanh cosh coth csch sech sinh tanh'],
   ['Powers & Roots','cbrt exp hypot ln log log2 root sqrt'],
   ['Probability','nCr nPr'],
+  ['Calculus','nDerivative nInt sumSeq prodSeq'],
 ];
 const argumentsFor={
   atan2:['y','x'],gcd:['Integer 1','Integer 2'],lcm:['Integer 1','Integer 2'],min:['Value 1','Value 2'],
   max:['Value 1','Value 2'],log:['Value','Base'],root:['Value','Index'],hypot:['Leg 1','Leg 2'],
-  mod:['Dividend','Divisor'],nCr:['Items','Chosen'],nPr:['Items','Chosen'],
+  mod:['Dividend','Divisor'],remain:['Dividend','Divisor'],intDiv:['Dividend','Divisor'],
+  nCr:['Items','Chosen'],nPr:['Items','Chosen'],
+  sumSeq:['Expression','Variable','Lower bound','Upper bound'],
+  prodSeq:['Expression','Variable','Lower bound','Upper bound'],
+  nInt:['Expression','Variable','Lower bound','Upper bound'],
+  nDerivative:['Expression','Variable','Value','Order (1 or 2)'],
 };
 const definition={
   abs:'Absolute value',ceil:'Ceiling',floor:'Floor',gcd:'Greatest common divisor',lcm:'Least common multiple',
-  min:'Minimum',max:'Maximum',mod:'Remainder',round:'Round',int:'Integer part',sign:'Sign',
+  min:'Minimum',max:'Maximum',mod:'Modulo',remain:'Remainder',round:'Round',int:'Greatest integer ≤ value',
+  intDiv:'Integer division',iPart:'Integer part',fPart:'Fractional part',sign:'Sign',
   deg:'Radians to degrees',rad:'Degrees to radians',root:'Nth root',cbrt:'Cube root',sqrt:'Square root',
   ln:'Natural logarithm',log:'Logarithm',log2:'Binary logarithm',exp:'Exponential',hypot:'Hypotenuse',
   nCr:'Combinations',nPr:'Permutations',
+  nDerivative:'Numerical derivative',nInt:'Definite integral',sumSeq:'Sum of a sequence',prodSeq:'Product of a sequence',
 };
 const examples={gcd:'gcd(27,18) = 9',nCr:'nCr(5,2) = 10',root:'root(27,3) = 3',abs:'abs(−4) = 4',
   log:'log(8,2) = 3',sqrt:'sqrt(25) = 5',cos:'cos(0) = 1',sin:'sin(0) = 0',hypot:'hypot(3,4) = 5'};
 const functions=groups.flatMap(([category,list])=>list.split(' ').map(name=>{
   const token=name+'(', args=argumentsFor[name];
-  const syntax=name==='log'?'log(Value [, Base])':token+(args?.join(', ')??'Expr')+')';
+  const syntax=name==='log'?'log(Value [, Base])':name==='round'?'round(Value [, Digits])':
+    name==='nDerivative'?'nDerivative(Expr, Var=Value [, Order])':token+(args?.join(', ')??'Expr')+')';
   return {label:token,category,token,help:syntax+'\n'+(examples[name]??definition[name]??category)};
 }));
 const basic=[
@@ -41,8 +51,12 @@ const basic=[
   ...functions,
 ].sort((a,b)=>a.label.localeCompare(b.label,'en'));
 const math=functions.map(r=>({...r,label:definition[r.token.slice(0,-1)]??r.label}));
-const aliases={'arccos(':'acos(','arcsin(':'asin(','arctan(':'atan(','ceiling(':'ceil(','iPart(':'int(',
-  'cos⁻¹(':'acos(','sin⁻¹(':'asin(','tan⁻¹(':'atan(','√(':'sqrt(',Ans:'ans'};
+const aliases={'ceiling(':'ceil(','√(':'sqrt(',Ans:'ans','∑(':'sumSeq(','Σ(':'sumSeq(','∏(':'prodSeq(',
+  'Π(':'prodSeq(','product(':'prodSeq(','∫(':'nInt(','integral(':'nInt(','derivative(':'nDerivative(','d/dx(':'nDerivative('};
+for (const name of ['sin','cos','tan','sec','cot','csc']) for (const suffix of ['','h']) {
+  const fn=name+suffix;
+  aliases['arc'+fn+'(']=aliases[fn+'⁻¹(']='a'+fn+'(';
+}
 const shapes={'\uf000':'ᴇ','\uf001':'²','\uf002':'ᵀ','\uf003':'x̄','\uf005':'⁻¹','\uf008':'d/dx','\uf021':'χ²',
   '\uf03f':'e','\uf040':'⁻¹','\uf041':'i','\uf042':'n','\uf043':'₂','\uf113':'✳'};
 const displayText=s=>s.replace(/[\ue000-\uf8ff]/g,c=>shapes[c]??'□');
@@ -55,7 +69,7 @@ const symbolList=[
   ...Array.from('αβγδεζηθικλμνξοπρστυφχψωΔΣΩ').map(name=>[name,name,'Greek letter '+name]),
 ].map(([label,token,help],i)=>({label,token,help,textOnly:i>=20}));
 const portableTemplates=templates.map(([name,token],index)=>({label:name,token,help:name,index}));
-const templateMap={182:0,181:3,196:1,190:2,179:8,186:5,172:4};
+const templateMap={182:0,181:3,196:1,190:2,179:8,186:5,172:4,198:12,193:13,183:14,178:15,261:16,259:17};
 const arithmetic=new Set(['π','e','ans','^','!','%','▶','+','-','*','/','→',':=','=',...functions.map(r=>r.token)]);
 const unitList=[{label:'Conversion Assistant',token:'',help:'Choose compatible units'},...unitRows()];
 function prepare(row,tab) {
@@ -132,12 +146,19 @@ export class Catalog {
     return calc.insert(text);
   }
   wizard(row) {
-    const fields=row.args.map((label,i)=>`<label>${escape(label)}<input name="v${i}" maxlength="80" autocomplete="off" ${!i?'autofocus':''} required></label>`).join('');
+    const derivative=row.token==='nDerivative(';
+    const fields=row.args.map((label,i)=>`<label>${escape(label)}<input name="v${i}" maxlength="80" autocomplete="off" ${!i?'autofocus':''} ${derivative&&i===3?'value="1"':''} required></label>`).join('');
     dialog(row.label,`<form class="panel-form" data-panel="arguments">${fields}
       <div class="row"><button type="button" class="secondary" data-action="cancel">Cancel</button>
       <button type="submit" class="primary">OK</button></div></form>`,data=>{
       const args=row.args.map((_,i)=>data.get('v'+i).trim());
       if (!args.every(Boolean)) throw Error('Complete the arguments.');
+      if (args.length===4 && !/^[a-df-z]$/i.test(args[1])) throw Error('Use one letter other than e.');
+      if (derivative) {
+        if (!/^[12]$/.test(args[3])) throw Error('Order must be 1 or 2.');
+        if (args[3]==='1') args.pop();
+        args.splice(1,2,args[1]+'='+args[2]);
+      }
       const entry=row.token+args.join(',')+')';
       if (entry.length+this.calc.input.length>(this.calc.page==='sheet'?120:240)) throw Error('Entry limit reached.');
       close();

@@ -565,8 +565,7 @@ export class Panels {
   editDocument(kind) { return saveAs(this.emu,kind); }
   clearHistory() {
     confirm('Clear history?', 'Remove the calculations on this sheet. Stored variables will stay in place.', 'Clear history',()=>{
-      this.emu.calc.doc.history = [];
-      this.emu.calc.show('calculate');
+      this.emu.calc.clearHistory();
     },'danger');
   }
   export() {

@@ -70,7 +70,7 @@
 .split :is(.chart,.table-view,.graph-view) { min-height:0;flex:1; }
 .split .graph-input,.split .table-actions,.split .sheet-input { flex:none; height:8cqw; }
 .split .grid-view :is(td,th) { height:auto; }
-#display .split > button {display:block; font:4cqw/1.1 Georgia,serif; text-align:start;}
+#display .split > button {display:block; font:4cqw/1.1 var(--math); text-align:start;}
 #display .split > button:hover { box-shadow:inset 0 0 0 .6cqw #1b75bb; }
 #display .split > button > span { display:block; height:100%; white-space:pre-wrap; overflow-wrap:anywhere; padding:1.8cqw; }
 #display .split > button :is(b,em) { display:block; text-align:end; color:#06428a; font-weight:normal; }
@@ -124,7 +124,7 @@
 #display .page-sorter button[aria-current] {outline:.63cqw solid #0678ec;outline-offset:.32cqw;border-radius:.2cqw;}
 #display .page-sorter button.moving {cursor:grabbing;outline:.68cqw dashed #0664bb;box-shadow:1cqw 1cqw .45cqw #0005;}
 .thumbnail {
-  width:100%;height:19.7cqw;font:1.52cqw/1.3 Georgia,serif;color:#111;white-space:pre-wrap;
+  width:100%;height:19.7cqw;font:1.52cqw/1.3 var(--math);color:#111;white-space:pre-wrap;
   gap:.26cqw;border:.32cqw solid #161616;text-align:left;
 }
 .thumbnail > span {overflow-wrap:anywhere;padding:.3cqw;}

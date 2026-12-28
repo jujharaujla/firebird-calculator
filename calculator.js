@@ -6,7 +6,8 @@ import { glyph, battery, personalCatalog } from './artwork.js';
 import { pages, titles, shapes, conversions, toolResults, clamp, format, pretty, complete, graphColors,
          parseLine, mathOptions, activeSheet, currentProblem } from './workspace.js';
 import { Documents } from './documents.js';
-import { mathHTML, moveField, insertTemplate, removeField, gallery, templates } from './math-layout.js';
+import { History, selectionHTML } from './history.js';
+import { mathHTML, moveField, insertTemplate, removeField, gallery, templates, palette } from './math-layout.js';
 import { activityHTML, activityCommand } from './activities.js';
 import { GraphTools } from './graph-tools.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
@@ -15,7 +16,7 @@ import { columns, rows, cellKey, columnData, evaluateSheet, toCSV } from './shee
 
 const choices = {
   trig: ['Trigonometry','sin(','cos(','tan(','asin(','acos(','atan(','sinh(','cosh(','tanh('],
-  template: ['Math templates',...templates.map(t=>t[0])],
+  template: ['Math templates',...palette.map(i=>templates[i][0])],
   symbols: ['Punctuation','!','%',':=','→',',','.','?','[',']','{','}'],
   flag: ['Constants & symbols','π','e','ans','√(','!','%',':=','→'],
 };
@@ -44,7 +45,7 @@ function layoutSymbol(i) {
 }
 function popupHTML(p,depth=0) {
   if (p.kind==='catalog') return p.html();
-  if (p.kind==='template') return `<div class="lcd-popup" data-menu="template"><h3>${escape(templates[p.index][0])}</h3>${gallery(p.index)}</div>`;
+  if (p.kind==='template') return `<div class="lcd-popup" data-menu="template" aria-label="Math templates">${gallery(p.index)}</div>`;
   const ancestor=p.parent?popupHTML(p.parent,depth+1):'';
   const level=p.parent?p.parent.parent?2:1:0;
   const heading=['doc','menu','var','catalog','type','sorter','trig'].includes(p.kind);
@@ -78,7 +79,9 @@ export class Calculator {
   graphs = new GraphTools(this);
   selected = 0;
   cursor = 0;
-  recall = -1;
+  tape = new History(this);
+  anchor = null;
+  clipboard = '';
   popup = null;
   error = '';
   trace = null;
@@ -100,7 +103,7 @@ export class Calculator {
   get scope() { return currentProblem(this.book) ?? this.doc; }
   get settings() { return this.book.settings ?? this.work.settings; }
   get editingText() { return this.page==='notes' || this.page==='program'; }
-  dispose() { this.documents.stopPreviews(); this.#disposed = true; }
+  dispose() { this.documents.stopPreviews(); this.tape.detach(); this.#disposed = true; }
   get page() { return this.work.screen; }
   get input() {
     const doc = this.doc;
@@ -134,7 +137,8 @@ export class Calculator {
     this.graphs.selection=null;
     if (page !== 'home' && page !== 'sorter') this.doc.last = page;
     this.cursor = this.input.length;
-    this.recall = -1;
+    this.tape.reset();
+    this.anchor=null;
     this.trace = null;
     this.marker = null;
     this.popup = null;
@@ -158,9 +162,9 @@ export class Calculator {
     this.render();
     return this.action(action);
   }
-  checkpoint() {
+  checkpoint(extra={}) {
     if (!['calculate','graph','geometry','science','stats'].includes(this.page)) return;
-    this.#undo.push({text:this.input,cursor:this.cursor});
+    this.#undo.push({text:this.input,cursor:this.cursor,...extra});
     if (this.#undo.length>64) this.#undo.shift();
   }
   undo() {
@@ -168,9 +172,32 @@ export class Calculator {
     if (!before) return;
     this.input = before.text;
     this.cursor = before.cursor;
-    this.recall = -1;
+    if (before.history) this.doc.history=before.history;
+    this.tape.reset();
+    this.anchor=null;
     this.touch();
     this.render();
+  }
+  clearHistory() {
+    this.tape.cancel();
+    this.checkpoint({history:this.doc.history});
+    this.doc.history=[];
+    this.touch();
+    this.render();
+  }
+  get selection() {
+    if (this.tape.active) return this.tape.selected;
+    if (this.anchor==null) return '';
+    return this.input.slice(Math.min(this.anchor,this.cursor),Math.max(this.anchor,this.cursor));
+  }
+  copy(cut=false) {
+    const text=this.selection;
+    if (text) {
+      this.clipboard=text;
+      if (this.tape.active) { this.tape.cancel(); this.touch(); this.render(); }
+      else if (cut) this.insert('\b');
+    }
+    return text;
   }
   insert(text) {
     if (this.page === 'home') this.show('calculate',0);
@@ -190,8 +217,8 @@ export class Calculator {
       this.input = '';
       this.cursor = 0;
     }
-    const start = notes ? $('notes')?.selectionStart ?? this.cursor : this.cursor;
-    const end = notes ? $('notes')?.selectionEnd ?? start : start;
+    const start = notes ? $('notes')?.selectionStart ?? this.cursor : Math.min(this.anchor??this.cursor,this.cursor);
+    const end = notes ? $('notes')?.selectionEnd ?? start : Math.max(this.anchor??this.cursor,this.cursor);
     const limit = notes ? 12000 : sheet ? 120 : 240;
     if (text !== '\b' && this.input.length + text.length - (end-start) > limit) return notice('Entry limit reached.',true);
     this.checkpoint();
@@ -204,7 +231,8 @@ export class Calculator {
       this.cursor = start+text.length;
     }
     this.error = '';
-    this.recall = -1;
+    this.tape.reset();
+    this.anchor=null;
     this.touch();
     this.render();
   }
@@ -219,7 +247,8 @@ export class Calculator {
     this.input=result.input;
     this.cursor=result.cursor;
     this.error='';
-    this.recall=-1;
+    this.tape.reset();
+    this.anchor=null;
     this.trace=null;
     this.marker=null;
     this.touch();
@@ -236,7 +265,22 @@ export class Calculator {
     }
     if (!['calculate','graph','sheet','data'].includes(this.page)) return this.render();
     if (this.page==='graph' && !this.doc.graph.entry) this.graphs.newFunction();
-    this.updateField(insertTemplate(this.input,this.cursor,index));
+    if (this.anchor!=null) {
+      const start=Math.min(this.anchor,this.cursor),end=Math.max(this.anchor,this.cursor);
+      const input=this.input.slice(0,start)+this.input.slice(end);
+      const value=this.input.slice(start,end);
+      let next;
+      if (index===0 || index===3 || index===6) {
+        const term='('+value+')';
+        const added=index===0?term+'/()':term+templates[index][1];
+        next={input:input.slice(0,start)+added+input.slice(start),cursor:start+added.length-(index===6?0:1)};
+      } else {
+        next=insertTemplate(input,start,index);
+        next.input=next.input.slice(0,next.cursor)+value+next.input.slice(next.cursor);
+        next.cursor+=value.length;
+      }
+      this.updateField(next);
+    } else this.updateField(insertTemplate(this.input,this.cursor,index));
   }
   async evaluate(approximate=false) {
     const doc = this.doc;
@@ -260,7 +304,8 @@ export class Calculator {
     if (doc.history.length > 120) doc.history.shift();
     this.#undo = [];
     doc.input = '';
-    this.recall = -1;
+    this.tape.reset();
+    this.anchor=null;
     this.cursor = 0;
     // Publishing a result is a save boundary. Even a reload immediately
     // after the answer appears must find it in the local workspace.
@@ -435,11 +480,13 @@ export class Calculator {
       rows=menus[this.page];
     } else if (kind==='actions') {
       title='Actions';
-      rows=[['Clear history…','clear-history'],['Clear entry','clear-entry'],['Undo','undo'],['Approximate','approximate']];
+      rows=[['Undo','undo'],['Clear entry','clear-entry'],['Approximate','approximate'],
+        ['Paste','paste',null,!this.clipboard],['Clear history…','clear-history']];
     } else if (kind==='number') {
       title='Number';
       rows=[['Absolute value','text:abs('],['Greatest common divisor','text:gcd('],['Least common multiple','text:lcm('],
-        ['Remainder','text:mod('],['Round','text:round('],['Integer part','text:int('],['Floor','text:floor('],['Ceiling','text:ceil(']];
+        ['Remainder','text:remain('],['Round','text:round('],['Integer part','text:iPart('],['Floor','text:floor('],
+        ['Ceiling','text:ceil('],['Fractional part','text:fPart('],['Modulo','text:mod('],['Integer division','text:intDiv(']];
     } else if (kind === 'var') {
       title = 'Variables';
       rows = [['ans','text:ans'],...Object.entries(this.scope.vars).map(([k,v])=>[k+' = '+format(v,7),'text:'+k]),
@@ -463,7 +510,7 @@ export class Calculator {
     parent.index=i;
     const [,command] = parent.rows[i];
     this.popup = null;
-    if (parent.kind==='template') return this.addTemplate(i);
+    if (parent.kind==='template') return this.addTemplate(palette[i]);
     if (command.startsWith('menu:')) return this.openMenu(command.slice(5),parent);
     if (command.startsWith('text:')) {
       const value = command.slice(5);
@@ -487,6 +534,7 @@ export class Calculator {
     if (cmd.startsWith('activity:')) return activityCommand(this,cmd.slice(9));
     if (cmd==='approximate') { this.render(); return this.evaluate(true); }
     if (cmd==='undo') { this.render(); return this.undo(); }
+    if (cmd==='paste') return this.insert(this.clipboard);
     if (cmd==='clear-entry') {
       if (this.editingText) { this.render(); return this.action('clear-text'); }
       return this.#handle('Backspace',true,false);
@@ -503,12 +551,13 @@ export class Calculator {
     if (this.page==='sheet' && (cmd.startsWith('cell:') || ['edit-cell','accept','csv','column','sheet-down','sheet-up'].includes(cmd))) {
       return this.sheetCommand(cmd);
     }
+    if (cmd.startsWith('result:')) return this.tape.copyResult(+cmd.slice(7));
     if (cmd.startsWith('recall:')) {
-      this.checkpoint();
-      this.input = this.doc.history[+cmd.slice(7)].q;
-      this.cursor = this.input.length;
-      this.touch();
+      this.tape.cancel();
+      return this.insert(this.doc.history[+cmd.slice(7)].q);
     } else if (cmd.startsWith('cursor:')) {
+      this.anchor=null;
+      this.tape.reset();
       this.cursor = +cmd.slice(7);
     } else if (cmd === 'type') return this.openMenu('type');
     else if (cmd === 'angle') {
@@ -560,9 +609,11 @@ export class Calculator {
       const p = this.popup;
       if (p.kind==='catalog') return p.key(k,ctrl,shift);
       if (isEnter(k)) return this.choose(p.index);
+      if (p.kind==='template' && /^[1-9]$/.test(k)) return this.choose(palette.indexOf(+k-1));
       if (p.kind==='template' && (horizontal(k) || vertical(k) || k==='Tab')) {
-        const step=(vertical(k)?3:1)*(shift?-1:delta(k));
-        p.index=(p.index+step+p.rows.length)%p.rows.length;
+        const col=p.index%11;
+        if (vertical(k)) p.index=p.index<11&&col+11<p.rows.length?col+11:col;
+        else p.index=(p.index+(shift?-1:delta(k))+p.rows.length)%p.rows.length;
         return this.render();
       }
       if (k==='ArrowRight' && p.rows[p.index]?.[1].startsWith('menu:')) return this.choose(p.index);
@@ -586,6 +637,35 @@ export class Calculator {
     }
     if (this.page==='sorter' && (this.documents.sorting.grabbing || ctrl && ['c','x','v'].includes(k)) && k!=='Home')
       return this.documents.sorting.key(k,ctrl,shift);
+    if (this.page==='calculate') {
+      if (ctrl && ['c','x'].includes(k)) return this.copy(k==='x');
+      if (ctrl && k==='v') {
+        this.tape.cancel();
+        if (this.clipboard) return this.insert(this.clipboard);
+        return this.render();
+      }
+      if (this.tape.active && !ctrl) {
+        if (horizontal(k)) return this.tape.horizontal(k==='ArrowRight',shift);
+        if (vertical(k)) return this.tape.move(delta(k));
+        if (isEnter(k)) return this.tape.accept();
+        if (k==='Escape') { this.tape.cancel(); this.touch(); return this.render(); }
+        this.tape.reset();
+      }
+    }
+    if (['calculate','graph'].includes(this.page) && !ctrl && this.trace===null) {
+      if (shift && (vertical(k) || horizontal(k)) && this.input) {
+        this.anchor??=this.cursor;
+        this.cursor=vertical(k)?(k==='ArrowUp'?0:this.input.length):clamp(this.cursor+delta(k),0,this.input.length);
+        if (this.anchor===this.cursor) this.anchor=null;
+        return this.render();
+      }
+      if (this.anchor!=null && (horizontal(k) || vertical(k) || k==='Escape')) {
+        if (horizontal(k)) this.cursor=k==='ArrowLeft'?Math.min(this.anchor,this.cursor):Math.max(this.anchor,this.cursor);
+        this.anchor=null;
+        return this.render();
+      }
+      if (this.anchor!=null && k==='Backspace') return this.insert('\b');
+    }
     if (ctrl && this.work.active && ['4','6'].includes(k) && this.page!=='home')
       return this.documents.command(k==='4'?'group':'ungroup');
     if (this.page==='graph') {
@@ -620,6 +700,8 @@ export class Calculator {
     if (ctrl && k === 'Backspace') {
       this.checkpoint();
       if (this.page==='sheet') this.doc.sheet.editing = true;
+      this.tape.reset();
+      this.anchor=null;
       this.input = ''; this.cursor = 0; this.touch(); return this.render();
     }
     if (k === 'Home') return this.show('home');
@@ -648,7 +730,7 @@ export class Calculator {
       if (ctrl && k==='square' || k==='sqrt') return this.addTemplate(1);
       if (ctrl && k==='^') return this.addTemplate(2);
       if (this.trace===null && this.input && (this.page!=='sheet' || this.doc.sheet.editing)) {
-        if (vertical(k) || horizontal(k) || ['Tab',')',','].includes(k)) {
+        if (vertical(k) || horizontal(k) || ['Tab',')',',','='].includes(k)) {
           const next=moveField(this.input,this.cursor,k,shift);
           if (next!==undefined) { this.cursor=next; return this.render(); }
         }
@@ -699,14 +781,7 @@ export class Calculator {
       return this.graphs.change();
     }
     if (['science','geometry'].includes(this.page) && (k === 'Tab' || vertical(k))) return this.openMenu('type');
-    if (vertical(k) && this.page === 'calculate') {
-      const h = this.doc.history;
-      this.recall = clamp((this.recall === -1 ? h.length : this.recall) + delta(k),0,h.length);
-      this.input = h[this.recall]?.q ?? '';
-      this.cursor = this.input.length;
-      this.touch();
-      return this.render();
-    }
+    if (vertical(k) && this.page === 'calculate') return this.tape.move(delta(k));
     if (vertical(k) && this.page === 'stats') {
       $('tool-results')?.scrollBy(0,delta(k)*35);
       return;
@@ -738,7 +813,7 @@ export class Calculator {
   }
   editor(hint) {
     const source=this.input;
-    const chars=mathHTML(source,this.cursor);
+    const chars=this.anchor==null?mathHTML(source,this.cursor):selectionHTML(source,this.anchor,this.cursor,true);
     return `<div class="entry" role="textbox" aria-label="Expression" aria-readonly="true" aria-valuetext="${escape(source)}" data-cmd="cursor:${source.length}">
       <span class="entry-text">${chars}${source||!hint?'':`<em>${hint}</em>`}</span>
     </div>`;
@@ -746,8 +821,8 @@ export class Calculator {
   calcHTML() {
     return `<div class="paper">
       <div class="tape">${this.doc.history.map((row,i) =>
-        `<button class="history" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.exact||format(row.v,this.settings)}${row.unit?' '+escape(row.unit):''}"><span>${historyMath(row.q)}</span><output>${answerHTML(row,this.settings)}</output></button>`).join('')}</div>
-      ${this.editor('')}
+        `<button class="history" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.exact||format(row.v,this.settings)}${row.unit?' '+escape(row.unit):''}">${this.tape.part(i,false,historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings))}</button>`).join('')}</div>
+      ${this.editor('')}${this.tape.rail()}
     </div>`;
   }
   graphHTML() {
@@ -863,12 +938,13 @@ export class Calculator {
     if (this.popup) html+=popupHTML(this.popup);
     if (this.error) html += `<div role="alert" class="lcd-error">${escape(this.error)}</div>`;
     this.documents.stopPreviews();
+    this.tape.detach();
     display.innerHTML = html;
     if (this.page==='sorter') this.documents.sorting.focus();
     if (display.querySelector('.other-graph')) this.documents.drawPreviews();
     if (this.popup?.kind==='catalog') this.popup.scroll();
     const tape = display.querySelector('.tape');
-    if (tape) tape.scrollTop = tape.scrollHeight;
+    this.tape.attach(tape);
     const entry = display.querySelector('.entry');
     if (entry) {
       const caret = entry.querySelector('.caret');

@@ -7,6 +7,8 @@ const errors = [
   '', 'Check the expression.', 'Check the parentheses.', 'Unknown function.',
   'Variable has no value.', 'Outside the real domain.', 'Expression too long.',
   'Cannot divide by zero.', 'Result out of range.',
+  'Calculation limit reached. Reduce the range or simplify the expression.',
+  'Derivative unavailable at this point.', 'Integral did not converge.',
 ];
 
 export function validatePair(boot, flash) {
@@ -44,10 +46,16 @@ export function validateDocument(file) {
 }
 
 export function normalizeExpression(raw) {
-  const expr = raw.trim().toLowerCase().replaceAll('π', 'pi').replaceAll('²', '^2')
+  let expr = raw.trim().replace(/[∑Σ]/g,'sumseq').replace(/[∏Π]/g,'prodseq').replaceAll('∫','nint')
+    .replaceAll('\uf008','nderivative').toLowerCase().replaceAll('π', 'pi').replaceAll('²', '^2')
     .replaceAll('√', 'sqrt').replaceAll('×', '*').replaceAll('·', '*')
-    .replaceAll('÷', '/').replaceAll('−', '-').replaceAll('**', '^');
-  if (!expr || expr.length > 255 || !/^[a-z0-9+\-*/^().,%! \t]+$/.test(expr)) {
+    .replaceAll('÷', '/').replaceAll('−', '-').replaceAll('**', '^')
+    .replace(/\barc(sin|cos|tan|sec|csc|cot)(h?)\b/g,'a$1$2');
+  // The TI substitution bar binds a variable for one calculation, without
+  // changing its stored value. The ROM parses both sides as expressions.
+  const sub=expr.match(/^([^|]+)\|\s*([a-z])\s*=\s*([^|]+)$/);
+  if (sub) expr=`at(${sub[1]},${sub[2]},${sub[3]})`;
+  if (!expr || expr.length > 255 || !/^[a-z0-9+\-*/^().,%!= \t]+$/.test(expr)) {
     throw Error(expr.length > 255 ? errors[6] : errors[1]);
   }
   return expr;
@@ -104,7 +112,7 @@ export async function boot({ rom, flash, snapshot } = {}) {
     f.HEAPU8.set(new TextEncoder().encode(expr + '\0'), offset + 248);
     memory.setUint32(504, +plot, true);
     const serial = memory.getUint32(508, true);
-    if (!f._fb_wake() || f._fb_run(3000) !== 1 || memory.getUint32(508, true) === serial) {
+    if (!f._fb_wake() || f._fb_run(6000) !== 1 || memory.getUint32(508, true) === serial) {
       throw Error('Calculation timed out. Restart the calculator and try a simpler expression.');
     }
     const error = memory.getUint32(4, true);

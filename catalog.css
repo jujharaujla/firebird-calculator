@@ -13,7 +13,7 @@
 }
 #display .catalog-tabs button[aria-selected=true] {background:white;height:8.5cqw;}
 .catalog-tabs button .resource-icon {width:5.3cqw;height:5.3cqw;}
-.catalog-tabs button span {font:4.65cqw/1 'Times New Roman',serif;color:#164b86;}
+.catalog-tabs button span {font:4.65cqw/1 var(--math);color:#164b86;}
 .catalog-list,.catalog-help {
   position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   margin-inline:5.6cqw;border:.31cqw solid #999;scrollbar-color:#a9a9a9 #eee;scrollbar-width:thin;
@@ -29,7 +29,7 @@
 .compact-catalog {position:absolute;inset:25.6cqw 8cqw auto;background:white;box-shadow:0 .5cqw 0 .7cqw #0002;z-index:4;}
 .compact-catalog .catalog-list[data-tab] {display:grid;grid-template-columns:repeat(11,minmax(0,1fr));margin:0;border:none;max-height:38cqw;}
 #display .compact-catalog .catalog-list[data-tab] button {
-  border:.15cqw solid #ddd;font:4.75cqw/1 'Times New Roman',serif;height:7.5cqw;
+  border:.15cqw solid #ddd;font:4.75cqw/1 var(--math);height:7.5cqw;
 }
 #display .compact-catalog .catalog-list .resource-icon {height:5.1cqw;width:5.1cqw;display:block;}
 #display .compact-catalog .catalog-list button.highlight .resource-icon {filter:brightness(0) invert(1);}
@@ -56,11 +56,11 @@
   display:grid;grid-template-columns:repeat(10,minmax(0,1fr));align-content:start;
 }
 #display .catalog-list[data-tab="3"] button {
-  height:7.2cqw;font:5.1cqw/1 'Times New Roman',serif;justify-content:center;text-align:center;padding:0;
+  height:7.2cqw;font:5.1cqw/1 var(--math);justify-content:center;text-align:center;padding:0;
 }
 .catalog-list[data-tab="4"] {grid-template-columns:repeat(4,minmax(0,1fr));}
 #display .catalog-list[data-tab="4"] button {
-  height:12.8cqw;font:4.3cqw/1 'Times New Roman',serif;justify-content:center;text-align:center;padding:0;
+  height:12.8cqw;font:4.3cqw/1 var(--math);justify-content:center;text-align:center;padding:0;
 }
 .catalog-list[data-tab="4"] .resource-icon {width:7.5cqw;height:7.5cqw;image-rendering:pixelated;}
 #display .catalog-list[data-tab="4"] button .ratio {display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.9em;}

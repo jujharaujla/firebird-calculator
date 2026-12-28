@@ -94,6 +94,14 @@ export function connectInput(emu) {
       emu.calc.click(event);
     }
   });
+  for (const command of ['copy','cut']) document.addEventListener(command,event=>{
+    if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea') || !event.clipboardData) return;
+    const text=emu.calc.copy(command==='cut');
+    if (text) {
+      event.clipboardData.setData('text/plain',text);
+      event.preventDefault();
+    }
+  });
   document.addEventListener('paste',event=>{
     if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea')) return;
     const raw = event.clipboardData?.getData('text/plain')?.trim();
