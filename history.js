@@ -13,6 +13,7 @@ export function selectionHTML(text,anchor,cursor,live=false) {
 }
 
 function answer(row) {
+  if (row.done) return row.q;
   const number=row.exact?.replace(/\/1$/,'')??String(row.v);
   return row.unit ? number+row.unit : number;
 }

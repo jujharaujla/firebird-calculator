@@ -103,7 +103,7 @@ export function connectInput(emu) {
     }
   });
   for (const command of ['copy','cut']) document.addEventListener(command,event=>{
-    if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea') || !event.clipboardData) return;
+    if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea,[contenteditable]') || !event.clipboardData) return;
     const text=emu.calc.copy(command==='cut');
     if (text) {
       event.clipboardData.setData('text/plain',text);
@@ -111,7 +111,7 @@ export function connectInput(emu) {
     }
   });
   document.addEventListener('paste',event=>{
-    if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea')) return;
+    if (!emu.on || emu.personal || $('dialog').open || event.target.matches('input,textarea,[contenteditable]')) return;
     const raw = event.clipboardData?.getData('text/plain')?.trim();
     if (raw) {
       event.preventDefault();
@@ -120,7 +120,7 @@ export function connectInput(emu) {
   });
   document.addEventListener('keydown',event=>{
     if ($('dialog').open) return;
-    if (event.metaKey && event.key.toLowerCase()==='z' && event.target.id!=='notes' && emu.on && !emu.personal) {
+    if (event.metaKey && event.key.toLowerCase()==='z' && event.target.id!=='notes' && !event.target.matches('[contenteditable]') && emu.on && !emu.personal) {
       event.preventDefault();
       emu.calc.key('z',true,false);
     }

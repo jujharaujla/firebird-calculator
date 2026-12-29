@@ -953,6 +953,10 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
   line-height:1;
 }
 .lcd-bar > svg { width:5cqw; height:5cqw; }
+html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
+#display .lcd-bar [data-action="open-update"] {
+  margin-left:auto; height:100%; padding:0 2.3cqw; font-size:4.15cqw; color:white; background:#2077c9;
+}
 .resource-icon {width:5cqw;height:5cqw;object-fit:contain;flex:none;}
 .desktop .lcd-bar .resource-icon:last-child {margin-left:auto;}
 #display .lcd-tabs .resource-icon {width:7cqw;height:5.3cqw;}
@@ -1013,6 +1017,12 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 .app-bar[data-app=graph],.app-bar[data-app=geometry],.app-bar[data-app=table] { --accent-line:#279bc7; }
 .app-bar[data-app=sheet] { --accent-line:#00a699; }
 .app-bar[data-app=stats] { --accent-line:#b14a8a; }
+#screen #lcd-pointer {
+  position:absolute; pointer-events:none; width:4.7cqw; height:5.95cqw;
+  z-index:30; transform:translate(-7%,-6%); overflow:visible;
+}
+#screen [data-pointer]:not(#geometry) {outline:.48cqw dotted #185ebe;outline-offset:-.4cqw;}
+#screen [data-pointer].highlight {outline-color:white;}
 .app-bar[data-app=notes] { --accent-line:#e39225; }
 .app-bar[data-app=data] { --accent-line:#8abd17; }
 .app-bar.scratch {background:#dedede;color:#111;--accent-line:#b8b8b8; padding-left:4cqw;}
@@ -1182,15 +1192,42 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 .sheet-input .entry { min-width:0; flex:1; padding:0 1.5cqw; line-height:10cqw; min-height:10cqw; font-size:5.5cqw; }
 #display .sheet-input button { min-width:11cqw; height:100%; color:#194e82; font-weight:bold; }
 #display .sheet-input button:first-child { font-size:4.35cqw; min-width:13.5cqw; }
-#notes {
-  height: calc(100% - 8.44cqw); background: repeating-linear-gradient(#fffef9 0 8.1cqw,#dee5eb 8.1cqw 8.35cqw);
-  border: none; padding: 0 3cqw; resize: none; outline: none; font: 5.55cqw/8.35cqw Arial; color: #162336;
-  display: block; width: 100%; user-select: text; -webkit-user-select:text;
+#notes,#note-page {
+  height:calc(100% - 8.44cqw); width:100%; padding:1cqw 2cqw 3cqw; color:#111; background:white;
+  border:none; outline:none; resize:none; display:block; user-select:text; -webkit-user-select:text;
+  font:5.15cqw/1.35 var(--type); white-space:pre-wrap; overflow-wrap:anywhere;
+  overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain; scrollbar-gutter:stable;
 }
+#display #note-page {cursor:text;}
+#note-page [data-part] {outline:none;user-select:text;-webkit-user-select:text;min-width:.4em;}
+#note-page [data-part]:empty {display:inline-block;min-width:.6em;vertical-align:baseline;}
+#note-page [data-part]:empty::after {content:'\200b';}
+#note-page .note-math {
+  display:inline-block;max-width:100%;white-space:nowrap;overflow-x:auto;vertical-align:middle;
+  font:5.55cqw/1.16 var(--math);cursor:text;scrollbar-width:none;color:#111;
+  border:.27cqw dashed #8b8b8b;padding:.45cqw .8cqw;margin:.55cqw .5cqw;
+}
+#note-page .note-math.editing {border:.35cqw solid #1f6fc0;background:#eff6ff;}
+#note-page .note-math.paused {border-style:dotted;color:#686868;background:#f5f5f5;}
+#note-page .note-math var {font-family:var(--math);font-style:italic;}
+#note-page .note-math output {display:inline;color:#103b91;}
+#note-page .box-warning {font:bold 4.3cqw/1 var(--type);color:#bf2323;padding-left:1cqw;}
+#note-page .note-prompt {border-bottom:.3cqw solid #aaa;font:600 4.6cqw/7cqw var(--type);display:flex;justify-content:space-between;}
+#display #note-page .note-prompt button {color:#1757a4;padding-inline:2cqw;font:inherit;}
+#display .split #note-page {height:100%;}
 .tool-view { display:flex; flex-direction:column; height:calc(100% - 8.44cqw); }
 #display .tool-view > button { background:#e8f3fe; color:#174980; padding:1.5cqw 3cqw; font-size:4.9cqw; justify-content: space-between; }
 .tool-view .entry { border-bottom:.4cqw solid #a9bbc9; }
 .statistics-view {display:grid;grid-template-columns:8.7cqw 1fr;grid-template-rows:minmax(0,1fr) 9.5cqw;height:calc(100% - 8.44cqw);position:relative;}
+.geo-view {height:calc(100% - 8.44cqw);position:relative;overflow:hidden;}
+.split .geo-view {height:100%;}
+#geometry,#geometry svg {height:100%;width:100%;overflow:hidden;touch-action:none;display:block;}
+#geometry {cursor:crosshair;}
+#geometry [data-point], #geometry [data-object] {cursor:grab;}
+#geometry [data-scale] {cursor:pointer;}
+#geometry [data-point]:hover {fill:#c1241e;}
+#display .geo-tool {position:absolute;top:.6cqw;left:.6cqw;font:4cqw/1.1 var(--type);background:#fff;border:.3cqw solid #383838;padding:.6cqw 1.1cqw;max-width:80%;}
+.geometry-preview svg {pointer-events:none;}
 .split .statistics-view {height:100%;}
 #display .statistics-view :is(.horizontal-axis,.vertical-axis) {
   background:#ececec;font:4.25cqw/1 var(--type);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
@@ -1294,7 +1331,17 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 }
 #display .lcd-popup .menu-symbol svg {height:5cqw;width:5cqw;}
 #display .lcd-popup button i { margin-left:auto; font:4.4cqw/1 Arial; padding-left:2.4cqw; }
-#display .lcd-popup.behind {filter:brightness(.92);}
+#display .lcd-popup.behind {filter:brightness(.95);}
+#display .lcd-popup.behind[data-level="0"] {left:.7cqw;transform:none;}
+#display .lcd-popup.behind[data-menu="menu"],
+#display .lcd-popup[data-menu="menu"] ~ .lcd-popup[data-level="1"] {
+  font-size:4.56cqw; letter-spacing:-.025cqw;
+}
+#display .lcd-popup.behind[data-menu="menu"] h3 {font-size:4.5cqw;}
+#display .lcd-popup.behind[data-menu="menu"] button {padding-right:.8cqw;}
+#display .lcd-popup.behind[data-menu="menu"] button i {padding-left:.7cqw;}
+#display .lcd-popup.behind[data-menu="menu"] small,
+#display .lcd-popup[data-menu="menu"] ~ .lcd-popup[data-level="1"] small {width:6cqw;}
 #display .lcd-popup.behind .highlight {background:#8fc0e8;color:black;}
 #display .lcd-popup[data-level="1"] {inset:14cqw 0 auto auto; transform:none; max-height:60.6cqw;}
 #display .lcd-popup[data-level="2"] {inset:auto auto .8cqw 15.6cqw; transform:none; max-width:83cqw;}

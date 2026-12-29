@@ -50,6 +50,8 @@ const regressions=['LinRegMx','LinRegBx'].map(name=>({
 }));
 const basic=[
   {label:'Ans',token:'ans',help:'Last answer on this page'},
+  {label:'Define',token:'Define ',help:'Define f(x)=x²'},
+  {label:'DelVar',token:'DelVar ',help:'DelVar f'},
   {label:'e',token:'e',help:'Base of natural logarithms'},
   {label:'π',token:'π',help:'Ratio of circumference to diameter'},
   ...functions,...regressions,
@@ -74,11 +76,11 @@ const symbolList=[
 ].map(([label,token,help],i)=>({label,token,help,textOnly:i>=20}));
 const portableTemplates=templates.map(([name,token],index)=>({label:name,token,help:name,index}));
 const templateMap={182:0,181:3,196:1,190:2,179:8,186:5,172:4,198:12,193:13,183:14,178:15,261:16,259:17};
-const arithmetic=new Set(['π','e','ans','^','!','%','▶','+','-','*','/','→',':=','=',...functions.map(r=>r.token)]);
+const arithmetic=new Set(['Define ','DelVar ','π','e','ans','^','!','%','▶','+','-','*','/','→',':=','=',...functions.map(r=>r.token)]);
 const unitList=[{label:'Conversion Assistant',token:'',help:'Choose compatible units'},...unitRows()];
 function prepare(row,tab) {
   const raw=displayText(row.token);
-  const token=Object.hasOwn(aliases,raw)?aliases[raw]:raw;
+  const token=/^define$/i.test(raw.trim())?'Define ':/^delvar$/i.test(raw.trim())?'DelVar ':Object.hasOwn(aliases,raw)?aliases[raw]:raw;
   const index=tab===4?(row.index??templateMap[row.id]):undefined;
   const help=displayText(row.help);
   const label=displayText(row.label).trim()||token.trim()||help.split('\n')[0];

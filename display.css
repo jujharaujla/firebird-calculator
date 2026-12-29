@@ -52,6 +52,10 @@
   line-height:1;
 }
 .lcd-bar > svg { width:5cqw; height:5cqw; }
+html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
+#display .lcd-bar [data-action="open-update"] {
+  margin-left:auto; height:100%; padding:0 2.3cqw; font-size:4.15cqw; color:white; background:#2077c9;
+}
 .resource-icon {width:5cqw;height:5cqw;object-fit:contain;flex:none;}
 .desktop .lcd-bar .resource-icon:last-child {margin-left:auto;}
 #display .lcd-tabs .resource-icon {width:7cqw;height:5.3cqw;}
@@ -287,11 +291,29 @@
 .sheet-input .entry { min-width:0; flex:1; padding:0 1.5cqw; line-height:10cqw; min-height:10cqw; font-size:5.5cqw; }
 #display .sheet-input button { min-width:11cqw; height:100%; color:#194e82; font-weight:bold; }
 #display .sheet-input button:first-child { font-size:4.35cqw; min-width:13.5cqw; }
-#notes {
-  height: calc(100% - 8.44cqw); background: repeating-linear-gradient(#fffef9 0 8.1cqw,#dee5eb 8.1cqw 8.35cqw);
-  border: none; padding: 0 3cqw; resize: none; outline: none; font: 5.55cqw/8.35cqw Arial; color: #162336;
-  display: block; width: 100%; user-select: text; -webkit-user-select:text;
+#notes,#note-page {
+  height:calc(100% - 8.44cqw); width:100%; padding:1cqw 2cqw 3cqw; color:#111; background:white;
+  border:none; outline:none; resize:none; display:block; user-select:text; -webkit-user-select:text;
+  font:5.15cqw/1.35 var(--type); white-space:pre-wrap; overflow-wrap:anywhere;
+  overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain; scrollbar-gutter:stable;
 }
+#display #note-page {cursor:text;}
+#note-page [data-part] {outline:none;user-select:text;-webkit-user-select:text;min-width:.4em;}
+#note-page [data-part]:empty {display:inline-block;min-width:.6em;vertical-align:baseline;}
+#note-page [data-part]:empty::after {content:'\200b';}
+#note-page .note-math {
+  display:inline-block;max-width:100%;white-space:nowrap;overflow-x:auto;vertical-align:middle;
+  font:5.55cqw/1.16 var(--math);cursor:text;scrollbar-width:none;color:#111;
+  border:.27cqw dashed #8b8b8b;padding:.45cqw .8cqw;margin:.55cqw .5cqw;
+}
+#note-page .note-math.editing {border:.35cqw solid #1f6fc0;background:#eff6ff;}
+#note-page .note-math.paused {border-style:dotted;color:#686868;background:#f5f5f5;}
+#note-page .note-math var {font-family:var(--math);font-style:italic;}
+#note-page .note-math output {display:inline;color:#103b91;}
+#note-page .box-warning {font:bold 4.3cqw/1 var(--type);color:#bf2323;padding-left:1cqw;}
+#note-page .note-prompt {border-bottom:.3cqw solid #aaa;font:600 4.6cqw/7cqw var(--type);display:flex;justify-content:space-between;}
+#display #note-page .note-prompt button {color:#1757a4;padding-inline:2cqw;font:inherit;}
+#display .split #note-page {height:100%;}
 .tool-view { display:flex; flex-direction:column; height:calc(100% - 8.44cqw); }
 #display .tool-view > button { background:#e8f3fe; color:#174980; padding:1.5cqw 3cqw; font-size:4.9cqw; justify-content: space-between; }
 .tool-view .entry { border-bottom:.4cqw solid #a9bbc9; }

@@ -124,7 +124,7 @@ export function expandStatistics(text,scope) {
     const match=[...expr.matchAll(/\b(f[1-9]\d?)\s*\(/gi)].at(-1);
     if (!match) return expr;
     const pair=scope.models?.[match[1].toLowerCase()];
-    if (!pair) throw Error('No regression is saved to '+match[1]+'.');
+    if (!pair) throw Error('No function is saved to '+match[1]+'.');
     const start=match.index+match[0].length;
     let end=start,depth=1;
     while (end<expr.length) {

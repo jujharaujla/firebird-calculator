@@ -208,6 +208,7 @@ export class Panels {
       ['help','Help…'],['settings','Document Settings…'],['device-settings','Handheld Setup…'],['status','Status…'],
       ['profile','Login…'],['storage','Storage & backups…'],['firmware','Calculator & firmware…'],['reset-settings','Restore Factory Defaults…'],
     ];
+    if (document.documentElement.classList.contains('update-ready')) items.push(['open-update','Calculator Update…']);
     dialog('Settings',`<div class="number-list" data-panel="settings-menu">${items.map(([cmd,label],i)=>
       `<button data-number="${i+1}" data-action="${cmd}"><span>${i+1}</span>${label}</button>`).join('')}</div>`);
   }
@@ -574,9 +575,12 @@ export class Panels {
   }
   help() {
     dialog('Using Firebird',`
+      ${row('open-update','restart','Update ready','Save your work and restart')}
       <div class="stack">
         <div><h3>Calculate</h3><p>Press A from Home, or start typing. Try <strong>2(3+4)</strong> and Enter. Press ↑ to reuse a calculation. Store a value with <strong>a:=3</strong>, then enter <strong>2a</strong>.</p></div>
         <div><h3>Exact fractions</h3><p>In Auto, enter <strong>1/2+1/3</strong> for 5/6. Ctrl+Enter approximates once. Ctrl+÷ builds a fraction. Tab moves to its next field. Choose Home → Settings → 2 to change modes.</p></div>
+        <div><h3>Functions</h3><p>Enter <strong>f(x):=x^2+1/3</strong> then <strong>f(1/2)</strong> for 7/12. Press var to reuse a definition. Use f1(x) through f99(x) to plot in Graphs. Menu → 1 includes Define and DelVar.</p></div>
+        <div><h3>Notes</h3><p>Type text, press Ctrl+M and enter a math expression. Enter shows the result and Ctrl+Enter gives a decimal. Tap a math box to edit it. Menu → 2 offers Q &amp; A and Proof templates.</p></div>
         <div><h3>Documents</h3><p>Home → New opens an application picker. Ctrl+S names a draft. Use doc → 4 to insert a page or problem and doc → 5 → 2 for layouts. Ctrl+Tab changes panes. Ctrl+4 groups pages, Ctrl+6 separates them. In Ctrl+Up Page Sorter press Ctrl+Enter to move a page and Enter to place it.</p></div>
         <div><h3>Graph</h3><p>Press B from Home. Enter <strong>sin(x)</strong>, then Enter. Tap a curve label to edit it, or the graph to trace. Tab adds a function, Ctrl+G toggles entry and Ctrl+T shows a table.</p></div>
         <div><h3>Equations</h3><p>Use <strong>menu → 3</strong> for lines, conics, parametric or polar curves. Choose Equation → Circle and fill in the center and radius. Drag the circle, or use Ctrl+G to edit its values. In Trace use Up or Down to change curves.</p></div>
@@ -597,7 +601,7 @@ export class Panels {
       <p>Independent software powered by Firebird. ${terms} · ${privacy}</p>`);
   }
   shortcuts() {
-    const items = [['Calculate / Graph','A','B'],['Evaluate or select','Enter'],['Close menu or return home','Esc'],['Move or recall history','←','↑','↓','→'],['Home / On','F1'],['Scratchpad','F2'],['Documents','F3'],['Menu','F4'],['Catalog / Variables','F5','F6'],['Save','Ctrl / ⌘','S'],['Fraction','Ctrl','/'],['Approximate','Ctrl','Enter'],['New page','Ctrl','I'],['Page Sorter','Ctrl','↑'],['Change page','Ctrl','← →'],['Next pane','Ctrl','Tab'],['Graph entry','Ctrl','G'],['Split table','Ctrl','T'],['Clear input','Ctrl','Backspace'],['Undo typing','Ctrl / ⌘','Z'],['Power or square root','^','sqrt(']];
+    const items = [['Calculate / Graph','A','B'],['Evaluate or select','Enter'],['Close menu or return home','Esc'],['Move or recall history','←','↑','↓','→'],['Home / On','F1'],['Scratchpad','F2'],['Documents','F3'],['Menu','F4'],['Catalog / Variables','F5','F6'],['Save','Ctrl / ⌘','S'],['Fraction','Ctrl','/'],['Approximate','Ctrl','Enter'],['Notes math box','Ctrl','M'],['New page','Ctrl','I'],['Page Sorter','Ctrl','↑'],['Change page','Ctrl','← →'],['Next pane','Ctrl','Tab'],['Graph entry','Ctrl','G'],['Split table','Ctrl','T'],['Clear input','Ctrl','Backspace'],['Undo typing','Ctrl / ⌘','Z'],['Power or square root','^','sqrt(']];
     dialog('Keyboard shortcuts',`<div class="shortcut-list">${items.map(([label,...keys])=>`<div><span>${label}</span><span>${keys.map(key=>`<kbd>${key}</kbd>`).join(' ')}</span></div>`).join('')}</div>
       <p>Type expressions directly or paste them into the built-in calculator. On some keyboards, hold Fn to use the function keys.</p>${btn('help','Open help','link')}`);
   }

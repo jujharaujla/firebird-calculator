@@ -1,17 +1,19 @@
 import {operationIcon} from './menu-symbols.js';
 import { Catalog } from './catalog.js';
 import { Statistics, regressionTable } from './statistics.js';
+import {Notes} from './notes.js';
 import { Geometry } from './geometry.js';
-import { expandStatistics, fitOf, snapshot } from './regression.js';
+import {parseDefinition,proposed,saveFunction,expandFunctions} from './functions.js';
+import { fitOf, snapshot } from './regression.js';
 import {quantity} from './units.js';
 import { $, icon, escape, notice, download } from './ui.js';
 import { home, actions, navigate, appIcon } from './home.js';
 import { glyph, battery, personalCatalog } from './artwork.js';
-import { pages, titles, shapes, conversions, toolResults, clamp, format, pretty, complete, graphColors,
+import { pages, titles, shapes, conversions, toolResults, clamp, format, complete, graphColors,
          parseLine, mathOptions, activeSheet, currentProblem } from './workspace.js';
 import { Documents } from './documents.js';
 import { History, selectionHTML } from './history.js';
-import { mathHTML, moveField, insertTemplate, removeField, gallery, templates, palette } from './math-layout.js';
+import { numericAnswer, mathHTML, moveField, insertTemplate, removeField, gallery, templates, palette } from './math-layout.js';
 import { activityHTML, activityCommand } from './activities.js';
 import { GraphTools } from './graph-tools.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
@@ -63,15 +65,13 @@ export function historyMath(value) {
 }
 
 function answerHTML(row,digits,index) {
+  if (row.done) return 'Done';
   if (row.fit) return regressionTable(row.fit,digits,index);
-  if (row.unit) return format(row.v,digits)+' '+escape(row.unit);
-  if (!row.exact) return format(row.v,digits);
-  const [num,den] = row.exact.split('/');
-  if (den==='1') return pretty(num);
-  return `<span class="ratio" aria-label="${num}/${den}"><span>${pretty(num)}</span><span class="sr-only">/</span><span>${den}</span></span>`;
+  return numericAnswer(row,digits);
 }
 export class Calculator {
   geometry = new Geometry(this);
+  notes = new Notes(this);
   statistics = new Statistics(this);
   documents = new Documents(this);
   graphs = new GraphTools(this);
@@ -91,22 +91,25 @@ export class Calculator {
   #disposed = false;
   constructor(work, {request, changed, action}) {
     this.work = work;
-    this.request = request;
+    this.engine=request;
+    this.request=(expr,options)=>request(expandFunctions(expr,this.scope),options);
     this.changed = changed;
     this.action = action;
+    this.notes.reset();
     this.cursor = this.input.length;
   }
   get book() { return this.work.documents[this.work.active]; }
   get doc() { return activeSheet(this.book); }
   get scope() { return currentProblem(this.book) ?? this.doc; }
   get settings() { return this.book.settings ?? this.work.settings; }
-  get editingText() { return this.page==='notes' || this.page==='program'; }
+  get editingText() { return this.page==='notes'&&!this.notes.current || this.page==='program'; }
+  get mathEditor() { return ['calculate','graph','sheet','data'].includes(this.page)||this.page==='notes'&&!!this.notes.current; }
   dispose() { this.documents.stopPreviews(); this.tape.detach(); this.#disposed = true; }
   get page() { return this.work.screen; }
   get input() {
     const doc = this.doc;
     if (this.page === 'graph') return doc.graph.drafts[doc.graph.index];
-    if (this.page === 'notes') return doc.notes;
+    if (this.page === 'notes') return this.notes.current?.q??doc.notes;
     if (this.page === 'program') return doc.program.source;
     if (this.page === 'calculate') return doc.input;
     return doc[this.page]?.input ?? '';
@@ -114,7 +117,10 @@ export class Calculator {
   set input(value) {
     const doc = this.doc;
     if (this.page === 'graph') doc.graph.drafts[doc.graph.index] = value;
-    else if (this.page === 'notes') doc.notes = value;
+    else if (this.page === 'notes') {
+      if (this.notes.current) this.notes.setExpression(value);
+      else doc.notes=value;
+    }
     else if (this.page === 'program') doc.program.source = value;
     else if (this.page === 'calculate') doc.input = value;
     else if (['geometry','science','stats','sheet','data'].includes(this.page)) doc[this.page].input = value;
@@ -135,6 +141,7 @@ export class Calculator {
     this.graphs.selection=null;
     this.statistics.selected=-1;
     this.geometry.reset();
+    this.notes.reset();
     if (page !== 'home' && page !== 'sorter') this.doc.last = page;
     this.cursor = this.input.length;
     this.tape.reset();
@@ -200,6 +207,7 @@ export class Calculator {
     return text;
   }
   insert(text) {
+    if (this.page==='notes'&&this.editingText&&this.notes.rich) return this.notes.insertText(text);
     if (this.page==='geometry'&&this.doc.geometry.canvas) {
       this.geometry.stop();
       this.doc.geometry.canvas=false;
@@ -265,6 +273,7 @@ export class Calculator {
     this.render();
   }
   addTemplate(index) {
+    if (this.page==='notes'&&!this.notes.current) this.notes.insertBox();
     if (this.editingText) return this.insert(templates[index][1]);
     if (this.page==='home') this.show('calculate',0);
     if (this.page==='table') this.show('graph');
@@ -273,7 +282,7 @@ export class Calculator {
       this.input='=';
       this.cursor=1;
     }
-    if (!['calculate','graph','sheet','data'].includes(this.page)) return this.render();
+    if (!this.mathEditor) return this.render();
     if (this.page==='graph' && !this.doc.graph.entry) this.graphs.newFunction();
     if (this.anchor!=null) {
       const start=Math.min(this.anchor,this.cursor),end=Math.max(this.anchor,this.cursor);
@@ -297,6 +306,8 @@ export class Calculator {
     const q = complete(doc.input.trim()) || doc.history.at(-1)?.q;
     if (!q) return;
     const scope=this.scope, settings=this.settings;
+    const definition=parseDefinition(q);
+    if (definition) return this.define(definition,q);
     if (/^linreg(?:mx|bx)\b/i.test(q)) {
       const result=await this.statistics.evaluate(q);
       this.statistics.store(result);
@@ -306,20 +317,49 @@ export class Calculator {
       if (!scope.stat) throw Error('Run a regression in this problem first.');
       return this.record({q,v:fitOf(scope.stat).slope,fit:scope.stat});
     }
-    const {expr,saveAs} = parseLine(expandStatistics(q,scope));
-    const measure=quantity(expr,doc.history.at(-1));
+    return this.record({q,...await this.mathResult(q,approximate,settings)});
+  }
+  async define({name,args,body,remove},q) {
+    const {scope,doc}=this;
+    if (remove) {
+      if (Object.hasOwn(scope.vars,name)) {
+        delete scope.vars[name];delete scope.ratios[name];
+      } else if (Object.hasOwn(scope.functions,name)||Object.hasOwn(scope.models,name)) {
+        saveFunction(scope,name,null);
+      } else throw Error('No variable named '+name+'.');
+    } else {
+      if (Object.hasOwn(scope.vars,name)) throw Error('Delete the stored variable '+name+' first.');
+      const fn={args,body};
+      const {expanded}=proposed(scope,name,fn);
+      // The plot flag checks syntax in the ARM parser without rejecting a
+      // valid function solely because it has a singularity at the sample.
+      await this.engine(expanded,{...mathOptions(doc,this.settings,scope),start:1,plot:true});
+      if (this.scope!==scope||this.doc!==doc) return;
+      saveFunction(scope,name,fn);
+    }
+    const last=doc.history.at(-1);
+    return this.record({q,done:true,v:last?.v??0,...(last?.exact?{exact:last.exact}:{}),...(last?.unit?{unit:last.unit}:{})});
+  }
+  // Both Calculator and Notes use the same ARM engine, unit handling and
+  // rational arithmetic. A background refresh never stores an assignment.
+  async mathResult(q,approximate,settings=this.settings,previous=this.doc.history.at(-1),store=true) {
+    const doc=this.doc,scope=this.scope;
+    const {expr,saveAs}=parseLine(expandFunctions(q,scope));
+    if (saveAs&&!store) return null;
+    const measure=quantity(expr,previous);
     if (measure && saveAs) throw Error('Store a number without units.');
-    const [approx] = await this.request(measure?.expr??expr, mathOptions(doc,settings,scope));
-    const exact = (measure || approximate || settings.mode==='approximate') ? null :
-      exactValue(expr,scope.ratios,doc.history.length ? doc.history.at(-1).exact ?? null:'0/1');
-    const v = measure ? measure.convert(approx):exact ? numeric(exact) : approx;
+    if (saveAs&&Object.hasOwn(scope.functions,saveAs)) throw Error('Delete the function '+saveAs+' first.');
+    const [approx]=await this.engine(measure?.expr??expr,{...mathOptions(doc,settings,scope),ans:previous?.v??0});
+    const exact=(measure||approximate||settings.mode==='approximate')?null:
+      exactValue(expr,scope.ratios,previous?previous.exact??null:'0/1');
+    const v=measure?measure.convert(approx):exact?numeric(exact):approx;
     if (!Number.isFinite(v)) throw Error('Result out of range.');
     if (saveAs) {
-      scope.vars[saveAs] = v;
+      scope.vars[saveAs]=v;
       if (exact) scope.ratios[saveAs]=exact;
       else delete scope.ratios[saveAs];
     }
-    return this.record({q,v,...(exact ? {exact}:{}),...(measure?{unit:measure.unit}:{})});
+    return {v,...(exact?{exact}:{}),...(measure?{unit:measure.unit}:{})};
   }
   async record(row) {
     const doc=this.doc;
@@ -343,9 +383,10 @@ export class Calculator {
     for (const expr of functions) {
       if (preview && !preview.isConnected) break;
       if (!expr) { samples.push([]); continue; }
-      const key = JSON.stringify([expr,options]);
+      const expanded=expandFunctions(expr,scope);
+      const key=JSON.stringify([expanded,options]);
       if (!this.#plotCache.has(key)) {
-        const result = await this.request(expr, options);
+        const result = await this.engine(expanded, options);
         if (this.#plotCache.size >= 205) this.#plotCache.delete(this.#plotCache.keys().next().value);
         this.#plotCache.set(key,result);
       }
@@ -358,8 +399,11 @@ export class Calculator {
     const fn = complete(g.drafts[g.index].replace(/^\s*(?:y|f\d{0,2}\(x\))\s*=\s*/i,'').trim());
     const next = [...g.functions];
     next[g.index] = fn;
-    await this.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,next);
-    if (fn!==g.functions[g.index]) delete this.scope.models['f'+(g.index+1)];
+    const name='f'+(g.index+1),changed=fn!==g.functions[g.index];
+    const definition=fn?{args:['x'],body:fn}:null;
+    const scope=changed&&fn?proposed(this.scope,name,definition).next:this.scope;
+    await this.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,next,this.doc,scope);
+    if (changed) saveFunction(this.scope,name,definition,g);
     g.functions = next;
     g.relation=-1;
     g.drafts[g.index] = fn;
@@ -435,7 +479,7 @@ export class Calculator {
   sheetValues() {
     const {cells} = this.doc.sheet;
     const options = mathOptions(this.doc,this.settings,this.scope);
-    const key = JSON.stringify([cells,options]);
+    const key=JSON.stringify([cells,options,this.scope.functions,this.scope.models,this.scope.stat]);
     if (key !== this.#grid.key) {
       this.#grid = {key, values:evaluateSheet(this.request,{...cells},options)};
     }
@@ -488,7 +532,7 @@ export class Calculator {
     }
     if (kind==='menu') kind=({blank:'apps',sorter:'sorter',home:'doc'})[this.page]??'menu';
     const documentMenu=this.documents.menu(kind) ?? (this.page==='graph'?this.graphs.menu(kind):
-      this.page==='stats'?this.statistics.menu(kind):this.page==='geometry'?this.geometry.menu(kind):null);
+      this.page==='stats'?this.statistics.menu(kind):this.page==='notes'?this.notes.menu(kind):this.page==='geometry'?this.geometry.menu(kind):null);
     let rows, title;
     if (documentMenu) ({rows,title}=documentMenu);
     else if (kind === 'menu') {
@@ -501,8 +545,6 @@ export class Calculator {
         science:[['Conversion','menu:type'],['Clear value','clear-entry'],['Document Settings…','settings']],
         sheet:[['Edit cell','edit-cell'],['Statistics for '+columns[state.sheet.col],'column'],['Export CSV','csv'],['Clear sheet…','clear-sheet'],
           ['Name column…','stat:column:'+state.sheet.col],['Statistics','menu:statistics']],
-        notes:[['Insert date','text:'+new Date().toLocaleDateString()],['Insert time','text:'+new Date().toLocaleTimeString()],
-          ['Export text','save-text'],['Clear note…','clear-text']],
         data:[['Record value','activity:record'],['Analyze samples','activity:stats'],['Undo last sample','activity:pop'],['Export CSV','activity:csv'],['Unit conversion','book:add:science']],
         program:[['Run','activity:run'],['Insert Disp','text:Disp '],['Store value','text::='],['Hide output','activity:hide'],['Export text','activity:text'],['Clear program…','clear-text']],
       };
@@ -513,8 +555,8 @@ export class Calculator {
         ['Show stat.results','stat:results',null,!this.scope.stat]];
     } else if (kind==='actions') {
       title='Actions';
-      rows=[['Undo','undo'],['Clear entry','clear-entry'],['Approximate','approximate'],
-        ['Paste','paste',null,!this.clipboard],['Clear history…','clear-history']];
+      rows=[['Define','text:Define '],['DelVar','text:DelVar '],['Approximate','approximate'],
+        ['Paste','paste',null,!this.clipboard],['Clear history…','clear-history'],['Undo','undo'],['Clear entry','clear-entry']];
     } else if (kind==='number') {
       title='Number';
       rows=[['Absolute value','text:abs('],['Greatest common divisor','text:gcd('],['Least common multiple','text:lcm('],
@@ -524,6 +566,7 @@ export class Calculator {
       title = 'Variables';
       rows = [['ans','text:ans'],...Object.entries(this.scope.vars).map(([k,v])=>[k+' = '+format(v,7),'text:'+k]),
         ...Object.keys(this.scope.models).map(name=>[name+'(x)','text:'+name+'(']),
+        ...Object.entries(this.scope.functions).map(([name,fn])=>[name+'('+fn.args.join(',')+')','text:'+name+'(']),
         ...(this.scope.stat?[['stat.results','text:stat.results']]:[]),['Store value →','text:→']];
     } else if (kind === 'type') {
       title = this.page === 'geometry' ? 'Shape' : 'Conversion';
@@ -559,6 +602,7 @@ export class Calculator {
   command(cmd) {
     this.error = '';
     if (cmd.startsWith('stat:')) return this.statistics.command(cmd.slice(5));
+    if (cmd.startsWith('note:')) return this.notes.command(cmd.slice(5));
     if (cmd.startsWith('geo:')) return this.geometry.command(cmd.slice(4));
     if (cmd.startsWith('catalog:') && this.popup?.kind==='catalog') return this.popup.command(cmd.slice(8));
     if (cmd.startsWith('plot:')) {
@@ -576,7 +620,6 @@ export class Calculator {
       return this.#handle('Backspace',true,false);
     }
     if (cmd==='end-entry') { this.cursor=this.input.length; return this.render(); }
-    if (cmd==='save-text') { download(this.input,'Notes.txt','text/plain'); return this.render(); }
     if (cmd.startsWith('ancestor:')) {
       const [,depth,index]=cmd.split(':');
       for (let i=0;i<+depth;i++) this.popup=this.popup?.parent;
@@ -735,6 +778,10 @@ export class Calculator {
     if (ctrl && k==='k' && this.work.active) return this.openMenu('panes');
     if (ctrl && k === 'Home') return this.action('power');
     if (this.page==='geometry' && this.geometry.key(k,ctrl,shift)) return;
+    if (this.page==='notes') {
+      if (this.notes.key(k,ctrl,shift)) return;
+      if (this.notes.current&&isEnter(k)) return this.notes.evaluate(ctrl);
+    }
     if (ctrl && (k === 'z' || k === 'Escape')) return this.undo();
     if (ctrl && (k === 's' || k === 'scratch')) return this.action(this.book.draft?'name-draft':'save');
     if (ctrl && k === '.') return this.action('capture');
@@ -776,7 +823,7 @@ export class Calculator {
       this.show('calculate', 0);
     }
     if (k==='catalog') return this.openMenu(ctrl?'palette':'catalog');
-    if (['calculate','graph','sheet','data'].includes(this.page) && (!this.doc.sheet.editing || this.page!=='sheet' || this.input.startsWith('='))) {
+    if (this.mathEditor && (!this.doc.sheet.editing || this.page!=='sheet' || this.input.startsWith('='))) {
       if (ctrl && k==='/') return this.addTemplate(0);
       if (ctrl && k==='square' || k==='sqrt') return this.addTemplate(1);
       if (ctrl && k==='^') return this.addTemplate(2);
@@ -879,7 +926,7 @@ export class Calculator {
   calcHTML() {
     return `<div class="paper">
       <div class="tape">${this.doc.history.map((row,i) =>
-        `<button class="history${row.fit?' regression-history':''}" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.fit?'stat.results':row.exact||format(row.v,this.settings)}${row.unit?' '+escape(row.unit):''}">${this.tape.part(i,false,row.fit?escape(row.q):historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings,i))}</button>`).join('')}</div>
+        `<button class="history${row.fit?' regression-history':''}" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.done?'Done':row.fit?'stat.results':row.exact||format(row.v,this.settings)}${!row.done&&row.unit?' '+escape(row.unit):''}">${this.tape.part(i,false,row.fit?escape(row.q):historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings,i))}</button>`).join('')}</div>
       ${this.editor('')}${this.tape.rail()}
     </div>`;
   }
@@ -1007,7 +1054,7 @@ export class Calculator {
     else if (this.page === 'geometry') content=this.geometry.html();
     else if (this.page === 'sorter') content=this.documents.sorterHTML();
     else if (this.page === 'blank') content='<button class="blank-page" data-cmd="menu:apps">Press <b>menu</b></button>';
-    else if (this.page === 'notes') content='<textarea id="notes" aria-label="Notes" placeholder="Write a note…" maxlength="12000" spellcheck="false"></textarea>';
+    else if (this.page === 'notes') content=this.notes.html();
     else if (['program','data'].includes(this.page)) content=activityHTML(this);
     else if (this.page !== 'home') content=this.toolHTML();
     let html=this.page==='home'?home(this.selected):this.bar()+this.documents.panels(content);
@@ -1018,6 +1065,7 @@ export class Calculator {
     display.innerHTML = html;
     if (this.page==='sorter') this.documents.sorting.focus();
     if (this.page==='geometry') this.geometry.attach();
+    if (this.page==='notes') this.notes.attach();
     if (display.querySelector('.other-graph')) this.documents.drawPreviews();
     if (this.popup?.kind==='catalog') this.popup.scroll();
     const tape = display.querySelector('.tape');

@@ -1,3 +1,4 @@
+import { saveFunction } from './functions.js';
 import { escape, dialog, close, notice } from './ui.js';
 import { format, pretty, clamp, maxCurves } from './workspace.js';
 import { analyze, tools } from './analysis.js';
@@ -105,10 +106,10 @@ export class GraphTools {
     if (cmd==='delete') {
       calc.render();
       const index=g.index;
-      return dialog('Delete Function',`<form><p>Delete f${index+1}(x) from this page?</p>
+      return dialog('Delete Function',`<form><p>Delete f${index+1}(x) from this problem?</p>
         <div class="row"><button type="button" data-action="cancel">Cancel</button><button type="submit" class="primary">Delete</button></div></form>`,()=>{
         g.functions[index]=g.drafts[index]='';
-        delete calc.scope.models['f'+(index+1)];
+        saveFunction(calc.scope,'f'+(index+1),null,g);
         this.edit(index); close(); this.change();
       });
     }

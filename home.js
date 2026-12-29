@@ -30,7 +30,7 @@ function option(index, shortcut, name, selected) {
 
 export function home(selected = 0) {
   return `<div class="desktop">
-    <div class="lcd-bar" aria-label="Home">${glyph('home',icon('home'))}${battery()}</div>
+    <div class="lcd-bar" aria-label="Home">${glyph('home',icon('home'))}<button data-action="open-update">Update ready</button>${battery()}</div>
     <div class="home-menu">
       <div><h2>Scratchpad</h2>${option(0,'A','Calculate',selected)}${option(1,'B','Graph',selected)}</div>
       <div><h2>Documents</h2>

@@ -1,3 +1,4 @@
+import {expandFunctions} from './functions.js';
 import { $, escape, dialog, close, notice } from './ui.js';
 import { mathOptions, format, clamp } from './workspace.js';
 import { evaluateRelation, relationPoint, relationPoints, relationTypes, maxRelations, translateRelation,
@@ -51,9 +52,9 @@ export class Equations {
   }
   async evaluate(row,sheet=this.calc.doc,scope=this.calc.scope) {
     const options=mathOptions(sheet,this.calc.settings,scope);
-    const key=JSON.stringify([row,options]);
+    const key=JSON.stringify([row,options,scope.functions,scope.stat,scope.models]);
     if (!this.#cache.has(key)) {
-      const result=await evaluateRelation(row,this.calc.request,options);
+      const result=await evaluateRelation(row,(expr,opts)=>this.calc.engine(expandFunctions(expr,scope),opts),options);
       if (this.#cache.size>=45) this.#cache.delete(this.#cache.keys().next().value);
       this.#cache.set(key,result);
     }

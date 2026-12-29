@@ -1,3 +1,4 @@
+import {notePreview} from './notes.js';
 import { mathHTML } from './math-layout.js';
 import { PageSorter } from './sorter.js';
 import { $, escape, notice, dialog, close } from './ui.js';
@@ -47,8 +48,8 @@ function preview(pane,index=0,settings={}) {
     return `<span class="other-graph" data-graph-pane="${index}"></span>`;
   }
   if (last==='calculate') return history.slice(-3).map(row=>
-    `<span class="small-equation"><span>${mathHTML(row.q)}</span><b>${row.exact?mathHTML(row.exact.replace(/\/1$/,'')):format(row.v,8)}</b></span>`).join('')+mathHTML(pane.input);
-  if (last==='notes') return escape(pane.notes.slice(0,250));
+    `<span class="small-equation"><span>${mathHTML(row.q)}</span><b>${row.done?'Done':row.exact?mathHTML(row.exact.replace(/\/1$/,'')):format(row.v,8)}</b></span>`).join('')+mathHTML(pane.input);
+  if (last==='notes') return notePreview(pane,settings);
   if (last==='program') return escape(pane.program.source.slice(0,250));
   if (last==='data') return escape(pane.data.points.slice(-6).join(', '));
   if (last==='sheet') return smallGrid(pane.sheet);

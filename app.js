@@ -57,6 +57,17 @@ async function run(cmd) {
   }
   switch (cmd) {
     case 'reload': location.reload(); return;
+    case 'open-update':
+      if (!document.documentElement.classList.contains('update-ready')) return;
+      if (!storage.available) return panels.storagePanel();
+      return confirm('Calculator Update',
+        'Save your work in this browser and open the downloaded version?'+
+        (storage.signedIn&&!storage.remembered?' Sign in again after restarting.':''),
+        'Save &amp; Restart',async()=>{
+          release();
+          await emu.save();
+          location.reload();
+        });
     case 'shortcuts': return panels.shortcuts();
     case 'help': return panels.help();
     case 'profile': return panels.profile();
@@ -145,7 +156,11 @@ async function run(cmd) {
     case 'name-draft': case 'new': case 'copy': case 'rename': return panels.editDocument(cmd);
     case 'clear-history': return panels.clearHistory();
     case 'clear-text': return confirm('Clear text?','Delete all text in this application?','Clear',()=>{
-      emu.calc.input='';
+      if (emu.calc.page==='notes') {
+        emu.calc.doc.notes='';
+        emu.calc.doc.boxes=[];
+        emu.calc.doc.noteStyle.template='plain';
+      } else emu.calc.input='';
       if (emu.calc.page==='program') emu.calc.doc.program.output='';
       emu.calc.show(emu.calc.page);
     },'danger');
@@ -248,12 +263,21 @@ start().catch(error => {
 });
 
 if ('serviceWorker' in navigator && document.documentElement.hasAttribute('data-release')) {
-  if (navigator.serviceWorker.controller) {
-    navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      notice('Update ready. Save and reload to open it.');
-    },{once:true});
-  }
-  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{
+  const sw=navigator.serviceWorker,root=document.documentElement;
+  // Ask the active controller too. A fast activation can precede startup
+  // and first-time installation should never announce a spurious update.
+  const identify=()=>sw.controller?.postMessage('firebird-version');
+  sw.addEventListener('message',event=>{
+    if (event.source!==sw.controller||event.data?.type!=='firebird-version') return;
+    const actual=event.data.version;
+    if (typeof actual!=='string') return;
+    const ready=actual!==root.dataset.release;
+    if (ready&&!root.classList.contains('update-ready')&&!$('dialog').open&&!document.querySelector('.home-menu'))
+      notice('Update ready in Help.');
+    root.classList.toggle('update-ready',ready);
+  });
+  sw.addEventListener('controllerchange',identify);
+  sw.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(identify).catch(()=>{
     notice('Offline mode is unavailable. The calculator still works while online.');
   });
 }

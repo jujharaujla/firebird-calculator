@@ -1,3 +1,5 @@
+import {readFunctions} from './functions.js';
+import {readBoxes} from './note-data.js';
 import {validUnit} from './units.js';
 import {blankGeometry,readGeometry} from './constructions.js';
 import {readRelations} from './relations.js';
@@ -12,7 +14,7 @@ export const graphColors = Array.from({length:maxCurves},(_,i)=>pens[i%pens.leng
 
 export function newSheet(title = 'Scratchpad') {
   return {
-    title, history: [], vars: {}, ratios:{}, models:{}, stat:null, input: '', notes: '', last: 'calculate', sheet:emptySheet(),
+    title, history: [], vars: {}, ratios:{}, models:{}, functions:{}, stat:null, input: '', notes: '', boxes:[], noteStyle:{template:'plain',size:0,italic:false,bold:false,hidden:false}, last: 'calculate', sheet:emptySheet(),
     graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, relations:[], relation:-1, cx:0, cy:0, width:20, height:0,
       stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0,
       relationStart:0, relationStep:1 },
@@ -48,7 +50,7 @@ function settingsFor(s={}) {
 }
 
 export function newPane(last='blank') {
-  const {title,modified,vars,ratios,models,stat,...pane}=newSheet();
+  const {title,modified,vars,ratios,models,functions,stat,...pane}=newSheet();
   pane.last=last;
   return pane;
 }
@@ -56,7 +58,7 @@ export function newPage(app='blank') {
   return {layout:1,active:0,x:50,y:50,panes:[newPane(app)]};
 }
 export function newProblem() {
-  return {name:'',page:0,vars:{},ratios:{},models:{},stat:null,pages:[newPage()]};
+  return {name:'',page:0,vars:{},ratios:{},models:{},functions:{},stat:null,pages:[newPage()]};
 }
 export function newBook(title,settings,source) {
   const problem=newProblem();
@@ -69,6 +71,7 @@ export function newBook(title,settings,source) {
     problem.vars=old.vars;
     problem.ratios=old.ratios;
     problem.models=old.models??{};
+    problem.functions=old.functions??{};
     problem.stat=old.stat??null;
     const apps=[];
     const add=(app,used)=>{ if (used || old.last===app) apps.push(app); };
@@ -77,13 +80,13 @@ export function newBook(title,settings,source) {
     add('geometry',old.geometry.input || old.geometry.type || old.geometry.points?.length);
     add('sheet',old.sheet.input || Object.keys(old.sheet.cells).length);
     add('stats',old.stats.input);
-    add('notes',old.notes);
+    add('notes',old.notes || old.boxes?.length);
     add('science',old.science.input || old.science.type);
     add('data',old.data.input || old.data.points.length);
     add('program',old.program.source);
     problem.pages=apps.map(app=>{
       const page=newPage(app), pane=page.panes[0];
-      const keys=app==='calculate'?['history','input']:['graph','table'].includes(app)?['graph','tableStart','tableStep']:[app];
+      const keys=app==='notes'?['notes','boxes','noteStyle']:app==='calculate'?['history','input']:['graph','table'].includes(app)?['graph','tableStart','tableStep']:[app];
       for (const key of keys) pane[key]=old[key];
       return page;
     });
@@ -142,7 +145,23 @@ function readVariables(item) {
       if (validRatio(exact) && numeric(exact)===value) ratios[name]=exact;
     }
   }
-  return {vars,ratios,models:readModels(item.models),stat:readFit(item.stat)};
+  const functions=readFunctions(item.functions),models=readModels(item.models);
+  for (const name of Object.keys(vars)) delete functions[name];
+  for (const name of Object.keys(functions)) delete models[name];
+  return {vars,ratios,models,functions,stat:readFit(item.stat)};
+}
+// Before named functions, graphs on different pages could use the same
+// slot for different curves. Keep both plots and migrate only unambiguous
+// definitions into the problem, leaving unsaved drafts alone.
+function inheritGraphs(scope) {
+  const panes=scope.pages?scope.pages.flatMap(page=>page.panes).filter(p=>['graph','table'].includes(p.last)):[scope];
+  const definitions=new Map();
+  for (const pane of panes) pane.graph.functions.forEach((body,i)=>{
+    const name='f'+(i+1);
+    if (!body||scope.models[name]) return;
+    definitions.set(name,!definitions.has(name)||definitions.get(name)===body?body:null);
+  });
+  scope.functions=readFunctions(Object.fromEntries([...definitions].map(([name,body])=>[name,{body,args:['x']}])));
 }
 function readPage(page) {
   if (!page || !Number.isInteger(page.layout) || !paneCounts[page.layout] ||
@@ -168,7 +187,9 @@ function readBook(item,i,settings) {
       if (!p || !Array.isArray(p.pages) || !p.pages.length || p.pages.length>50) {
         throw Error('Each problem needs between 1 and 50 pages.');
       }
-      return {name:string(p.name,42),page:index(p.page,p.pages.length),...readVariables(p),pages:p.pages.map(readPage)};
+      const problem={name:string(p.name,42),page:index(p.page,p.pages.length),...readVariables(p),pages:p.pages.map(readPage)};
+      if (p.functions===undefined) inheritGraphs(problem);
+      return problem;
     }),
   };
 }
@@ -217,7 +238,7 @@ function readPane(item,named) {
     doc.history = item.history.slice(-120).filter(row => row && typeof row.q === 'string' && Number.isFinite(row.v))
       .map(row => {
         const fit=readFit(row.fit);
-        return {q:string(row.q),v:row.v,...(fit?{fit}:{}),...(validUnit(row.unit)?{unit:row.unit}:{}),
+        return {q:string(row.q),v:row.v,...(row.done===true?{done:true}:{}),...(fit?{fit}:{}),...(validUnit(row.unit)?{unit:row.unit}:{}),
           ...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})};
       });
     doc.program.source=string(item.program?.source,12000);
@@ -225,6 +246,13 @@ function readPane(item,named) {
     doc.data.input=string(item.data?.input);
     if (Array.isArray(item.data?.points)) doc.data.points=item.data.points.slice(0,300).filter(Number.isFinite);
     doc.notes = string(item.notes, 12000);
+    doc.boxes=readBoxes(item.boxes,doc.notes);
+    const style=item.noteStyle;
+    if (style) {
+      if (['qa','proof'].includes(style.template)&&doc.notes.includes('\n')) doc.noteStyle.template=style.template;
+      if (Number.isInteger(style.size)) doc.noteStyle.size=clamp(style.size,-1,2);
+      for (const k of ['italic','bold','hidden']) doc.noteStyle[k]=style[k]===true;
+    }
     doc.sheet = readSheet(item.sheet);
     const count=clamp(Math.max(3,...['functions','drafts'].map(field=>Array.isArray(item.graph[field])?item.graph[field].length:0)),3,maxCurves);
     doc.graph.index=index(item.graph.index,count);
@@ -244,6 +272,7 @@ function readPane(item,named) {
     for (const field of ['functions','drafts']) {
       for (let j = 0; j < count; ++j) doc.graph[field][j] = string(item.graph[field]?.[j]);
     }
+    if (!named&&item.functions===undefined) inheritGraphs(doc);
     for (const axis of ['cx','cy']) doc.graph[axis] = clamp(finite(item.graph[axis], 0),-1e10,1e10);
     doc.graph.width = clamp(finite(item.graph.width,20), 1e-5, 1e9);
     for (const field of ['geometry','stats','science']) doc[field].input = string(item[field]?.input);

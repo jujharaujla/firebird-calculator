@@ -1,5 +1,13 @@
 import { escape } from './ui.js';
-import { pretty } from './workspace.js';
+import { pretty, format } from './workspace.js';
+
+export function numericAnswer(row,digits) {
+  if (row.unit) return format(row.v,digits)+' '+escape(row.unit);
+  if (!row.exact) return format(row.v,digits);
+  const [num,den] = row.exact.split('/');
+  if (den==='1') return pretty(num);
+  return `<span class="ratio" aria-label="${num}/${den}"><span>${pretty(num)}</span><span class="sr-only">/</span><span>${den}</span></span>`;
+}
 
 // Templates are stored as ordinary expressions, so pasting, undo, old
 // workspaces, the ARM engine and the exact arithmetic path use the same text.

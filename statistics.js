@@ -1,3 +1,4 @@
+import {linkFunctions,expandFunctions} from './functions.js';
 import { $, dialog, close, escape } from './ui.js';
 import { columns, rows, cellKey, evaluateSheet, validListName } from './sheet.js';
 import { format, mathOptions, toolResults } from './workspace.js';
@@ -21,6 +22,7 @@ const savePlot=(g,name,pair)=>{
   g.relation=-1;
 };
 export function previewModels(graph,scope) {
+  linkFunctions(graph,scope);
   for (const [name,pair] of Object.entries(scope.models??{})) savePlot(graph,name,pair);
 }
 export function regressionTable(data,settings,index) {
@@ -55,7 +57,7 @@ export class Statistics {
     for (const {name,pane,col} of sheetColumns(scope)) {
       if (Object.hasOwn(lookup,name)) {lookup[name]=null;continue;}
       const {cells}=pane.sheet;
-      if (!cache.has(pane)) cache.set(pane,await evaluateSheet(calc.request,cells,mathOptions(pane,calc.settings,scope)));
+      if (!cache.has(pane)) cache.set(pane,await evaluateSheet((q,o)=>calc.engine(expandFunctions(q,scope),o),cells,mathOptions(pane,calc.settings,scope)));
       const grid=cache.get(pane),list=[];
       for (let row=0;row<rows;row++) list.push(grid[cellKey(row,col)]);
       while (list.length&&list.at(-1)===undefined) list.pop();
@@ -86,7 +88,7 @@ export class Statistics {
   slot() {
     const plots=graphs(this.scope);
     for (let i=0;i<99;i++) {
-      if (!this.scope.models['f'+(i+1)]&&!plots.some(g=>g.functions[i]||g.drafts[i])) return 'f'+(i+1);
+      if (!this.scope.models['f'+(i+1)]&&!this.scope.functions['f'+(i+1)]&&!plots.some(g=>g.functions[i]||g.drafts[i])) return 'f'+(i+1);
     }
     return '';
   }
@@ -98,6 +100,7 @@ export class Statistics {
     const scope=this.scope;
     scope.stat=snapshot(fit);
     if (!name) return;
+    delete scope.functions[name];
     const pair=scope.models[name]=[fit.slope,fit.intercept];
     for (const graph of graphs(scope)) savePlot(graph,name,pair);
   }
@@ -126,7 +129,7 @@ export class Statistics {
       if (calculate&&command.length+calc.input.length>240) throw Error('Clear the entry or use shorter named lists.');
       const result=await this.evaluate(command);
       if (!form.isConnected) return;
-      if (result.name && !form.dataset.confirmed && (this.scope.models[result.name] ||
+      if (result.name && !form.dataset.confirmed && (this.scope.models[result.name] ||this.scope.functions[result.name]||
           graphs(this.scope).some(g=>g.drafts[+result.name.slice(1)-1]||g.functions[+result.name.slice(1)-1]))) {
         form.dataset.confirmed='1';
         throw Error('Replace '+result.name+'? Press OK again to confirm.');
