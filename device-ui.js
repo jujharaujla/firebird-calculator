@@ -3,7 +3,7 @@
 const $ = id=>document.getElementById(id);
 let picker = null;
 const controls = () => [...$('dialog-body').querySelectorAll('input,select,button,a[href],textarea')]
-  .filter(el=>!el.disabled && !el.closest('[hidden]') && el.getClientRects().length);
+  .filter(el=>!el.disabled && !el.dataset.partner && !el.closest('[hidden]') && el.getClientRects().length);
 
 function focus(el) {
   if (!el) return;
@@ -20,7 +20,7 @@ function dismissPicker(refocus=true) {
   picker = null;
   list.remove();
   field.setAttribute('aria-expanded','false');
-  if (refocus) focus(field);
+  if (refocus) focus(field.dataset.partner?$(field.dataset.partner):field);
 }
 function choose(field,index) {
   if (field.options[index].disabled) return;
@@ -120,6 +120,14 @@ function edit(field,key,shift,ctrl) {
     return;
   }
   let value = key==='neg'?'-':key==='EE'?'E':key;
+  if (field.closest('[data-panel=equation]') && ['pi','square','ten','exp'].includes(key)) {
+    const token={pi:'π',square:'^2',ten:'10^',exp:'e^'}[key];
+    if (field.value.length+token.length-(end-start)<=field.maxLength) {
+      field.setRangeText(token,start,end,'end');
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    return;
+  }
   if (key === 'Backspace') {
     if (ctrl) { start=0; end=field.value.length; }
     if (start===end) start=Math.max(0,start-1);

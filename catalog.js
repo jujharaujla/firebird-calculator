@@ -44,13 +44,17 @@ const functions=groups.flatMap(([category,list])=>list.split(' ').map(name=>{
     name==='nDerivative'?'nDerivative(Expr, Var=Value [, Order])':token+(args?.join(', ')??'Expr')+')';
   return {label:token,category,token,help:syntax+'\n'+(examples[name]??definition[name]??category)};
 }));
+const regressions=['LinRegMx','LinRegBx'].map(name=>({
+  label:name,category:'Statistics',token:name+' ',wizard:true,
+  help:name+' X List, Y List [, Frequency [, Category, Include]]',
+}));
 const basic=[
   {label:'Ans',token:'ans',help:'Last answer on this page'},
   {label:'e',token:'e',help:'Base of natural logarithms'},
   {label:'π',token:'π',help:'Ratio of circumference to diameter'},
-  ...functions,
+  ...functions,...regressions,
 ].sort((a,b)=>a.label.localeCompare(b.label,'en'));
-const math=functions.map(r=>({...r,label:definition[r.token.slice(0,-1)]??r.label}));
+const math=[...functions,...regressions].map(r=>({...r,label:definition[r.token.slice(0,-1)]??r.label}));
 const aliases={'ceiling(':'ceil(','√(':'sqrt(',Ans:'ans','∑(':'sumSeq(','Σ(':'sumSeq(','∏(':'prodSeq(',
   'Π(':'prodSeq(','product(':'prodSeq(','∫(':'nInt(','integral(':'nInt(','derivative(':'nDerivative(','d/dx(':'nDerivative('};
 for (const name of ['sin','cos','tan','sec','cot','csc']) for (const suffix of ['','h']) {
@@ -82,7 +86,8 @@ function prepare(row,tab) {
   const typed=assistant?true:tab===3?!row.textOnly:tab===4?Number.isInteger(index):
     arithmetic.has(token)||validUnit(token)||Object.hasOwn(constants,token);
   const args=token.endsWith('(')?argumentsFor[token.slice(0,-1)]:undefined;
-  return {...row,index,label,help,token,typed,args,assistant};
+  const regression=/^linreg(mx|bx)$/i.exec(token.trim())?.[1].toLowerCase();
+  return {...row,index,label,help,token,typed:typed||!!regression,args,assistant,regression};
 }
 
 function makeList(tab,opened) {
@@ -196,6 +201,12 @@ export class Catalog {
     if (!row) return;
     if (row.folder) return this.fold();
     if (row.assistant) return this.conversion();
+    if (row.regression && !this.calc.editingText) {
+      if (this.calc.page==='calculate' && !this.calc.wizards) return this.insert(row.token.trim()+' ');
+      if (['calculate','sheet','stats'].includes(this.calc.page)) return this.calc.statistics.wizard(row.regression);
+      this.message='Run a regression in Calculator, Lists & Spreadsheet or Data & Statistics.';
+      return this.calc.render();
+    }
     if (!row.typed && !(this.calc.editingText && row.token)) {
       this.message=row.textOnly?'Use this symbol in Notes.':'Reference only. Calculation requires a compatible TI OS.';
       this.expanded=true;

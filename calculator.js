@@ -1,4 +1,6 @@
 import { Catalog } from './catalog.js';
+import { Statistics, regressionTable } from './statistics.js';
+import { expandStatistics, fitOf, snapshot } from './regression.js';
 import {quantity} from './units.js';
 import { $, icon, escape, notice, download } from './ui.js';
 import { home, actions, navigate, appIcon } from './home.js';
@@ -67,7 +69,8 @@ export function historyMath(value) {
   return mathHTML(value);
 }
 
-function answerHTML(row,digits) {
+function answerHTML(row,digits,index) {
+  if (row.fit) return regressionTable(row.fit,digits,index);
   if (row.unit) return format(row.v,digits)+' '+escape(row.unit);
   if (!row.exact) return format(row.v,digits);
   const [num,den] = row.exact.split('/');
@@ -75,6 +78,7 @@ function answerHTML(row,digits) {
   return `<span class="ratio" aria-label="${num}/${den}"><span>${pretty(num)}</span><span class="sr-only">/</span><span>${den}</span></span>`;
 }
 export class Calculator {
+  statistics = new Statistics(this);
   documents = new Documents(this);
   graphs = new GraphTools(this);
   selected = 0;
@@ -135,6 +139,7 @@ export class Calculator {
     this.#undo = [];
     this.work.screen = page;
     this.graphs.selection=null;
+    this.statistics.selected=-1;
     if (page !== 'home' && page !== 'sorter') this.doc.last = page;
     this.cursor = this.input.length;
     this.tape.reset();
@@ -200,6 +205,11 @@ export class Calculator {
     return text;
   }
   insert(text) {
+    if (this.page==='stats' && this.doc.stats.plot!=='auto') {
+      this.doc.stats.plot='auto';
+      this.statistics.selected=-1;
+      this.cursor=this.input.length;
+    }
     if (this.page === 'home') this.show('calculate',0);
     else if (this.page==='table') this.show('graph');
     else if (this.page==='blank' || this.page==='sorter') return;
@@ -286,8 +296,17 @@ export class Calculator {
     const doc = this.doc;
     const q = complete(doc.input.trim()) || doc.history.at(-1)?.q;
     if (!q) return;
-    const {expr,saveAs} = parseLine(q);
     const scope=this.scope, settings=this.settings;
+    if (/^linreg(?:mx|bx)\b/i.test(q)) {
+      const result=await this.statistics.evaluate(q);
+      this.statistics.store(result);
+      return this.record({q,v:result.fit.slope,fit:snapshot(result.fit)});
+    }
+    if (/^stat\.results$/i.test(q)) {
+      if (!scope.stat) throw Error('Run a regression in this problem first.');
+      return this.record({q,v:fitOf(scope.stat).slope,fit:scope.stat});
+    }
+    const {expr,saveAs} = parseLine(expandStatistics(q,scope));
     const measure=quantity(expr,doc.history.at(-1));
     if (measure && saveAs) throw Error('Store a number without units.');
     const [approx] = await this.request(measure?.expr??expr, mathOptions(doc,settings,scope));
@@ -300,7 +319,11 @@ export class Calculator {
       if (exact) scope.ratios[saveAs]=exact;
       else delete scope.ratios[saveAs];
     }
-    doc.history.push({q,v,...(exact ? {exact}:{}),...(measure?{unit:measure.unit}:{})});
+    return this.record({q,v,...(exact ? {exact}:{}),...(measure?{unit:measure.unit}:{})});
+  }
+  async record(row) {
+    const doc=this.doc;
+    doc.history.push(row);
     if (doc.history.length > 120) doc.history.shift();
     this.#undo = [];
     doc.input = '';
@@ -336,9 +359,11 @@ export class Calculator {
     const next = [...g.functions];
     next[g.index] = fn;
     await this.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,next);
+    if (fn!==g.functions[g.index]) delete this.scope.models['f'+(g.index+1)];
     g.functions = next;
+    g.relation=-1;
     g.drafts[g.index] = fn;
-    g.entry=!g.functions.some(Boolean);
+    g.entry=!g.functions.some(Boolean) && !g.relations.length;
     this.cursor = fn.length;
     this.trace = null;
     this.marker = null;
@@ -351,6 +376,7 @@ export class Calculator {
     this.marker = result;
     this.#undo = [];
     g.index = result.curve;
+    g.relation=-1;
     g.entry=false;
     this.cursor = this.input.length;
     if (Math.abs(result.x-g.cx) > g.width*.48) g.cx = clamp(result.x,-1e10,1e10);
@@ -378,7 +404,8 @@ export class Calculator {
     }
     if (cmd === 'origin') Object.assign(g,{cx:0,cy:0,width:20,height:0,stepX:0,stepY:0});
     if (cmd==='trace'||cmd.startsWith('at:')) {
-      if (!g.functions.some(Boolean)) return this.graphs.command('edit');
+      if (!g.functions.some(Boolean) && !g.relations.length) return this.graphs.command('edit');
+      if (!g.functions.some(Boolean) && g.relation<0) g.relation=0;
       g.entry=false;
     }
     if (cmd === 'trace') this.trace = this.trace === null ? 160 : null;
@@ -397,6 +424,7 @@ export class Calculator {
     this.render();
   }
   tableCommand(cmd) {
+    if (this.graphs.equations.active && $('values')) return this.graphs.equations.table($('values'),cmd);
     if (cmd === 'step-up' || cmd === 'step-down') {
       this.doc.tableStep = clamp(this.doc.tableStep*(cmd === 'step-up'?2:.5),1e-6,1e8);
     } else this.doc.tableStart = clamp(this.doc.tableStart+(cmd === 'prev'?-5:5)*this.doc.tableStep,-1e12,1e12);
@@ -440,8 +468,9 @@ export class Calculator {
     }
     if (!s.editing) s.input = s.cells[cellKey(s.row,s.col)] ?? '';
     this.cursor = s.input.length;
-    await this.touch();
+    const saved=this.touch();
     this.render();
+    await saved;
     if (cmd === 'csv') download(toCSV(await this.sheetValues()),'Firebird-values.csv','text/csv');
     if (cmd === 'column') {
       const values = columnData(await this.sheetValues(),s.col);
@@ -458,7 +487,8 @@ export class Calculator {
       return this.render();
     }
     if (kind==='menu') kind=({blank:'apps',sorter:'sorter',home:'doc'})[this.page]??'menu';
-    const documentMenu=this.documents.menu(kind) ?? (this.page==='graph'?this.graphs.menu(kind):null);
+    const documentMenu=this.documents.menu(kind) ?? (this.page==='graph'?this.graphs.menu(kind):
+      this.page==='stats'?this.statistics.menu(kind):null);
     let rows, title;
     if (documentMenu) ({rows,title}=documentMenu);
     else if (kind === 'menu') {
@@ -470,14 +500,18 @@ export class Calculator {
         table:[['Graphs','graph'],['Previous values','prev'],['More values','more'],['Halve step','step-down'],['Double step','step-up']],
         geometry:[['Shapes','menu:type'],['Clear measurements','clear-entry'],['Document Settings…','settings']],
         science:[['Conversion','menu:type'],['Clear value','clear-entry'],['Document Settings…','settings']],
-        sheet:[['Edit cell','edit-cell'],['Statistics for '+columns[state.sheet.col],'column'],['Export CSV','csv'],['Clear sheet…','clear-sheet']],
-        stats:[['Edit list','end-entry'],['Clear list','clear-entry'],['Document Settings…','settings']],
+        sheet:[['Edit cell','edit-cell'],['Statistics for '+columns[state.sheet.col],'column'],['Export CSV','csv'],['Clear sheet…','clear-sheet'],
+          ['Name column…','stat:column:'+state.sheet.col],['Statistics','menu:statistics']],
         notes:[['Insert date','text:'+new Date().toLocaleDateString()],['Insert time','text:'+new Date().toLocaleTimeString()],
           ['Export text','save-text'],['Clear note…','clear-text']],
         data:[['Record value','activity:record'],['Analyze samples','activity:stats'],['Undo last sample','activity:pop'],['Export CSV','activity:csv'],['Unit conversion','book:add:science']],
         program:[['Run','activity:run'],['Insert Disp','text:Disp '],['Store value','text::='],['Hide output','activity:hide'],['Export text','activity:text'],['Clear program…','clear-text']],
       };
       rows=menus[this.page];
+    } else if (kind==='statistics') {
+      title='Statistics';
+      rows=[['Linear Regression (mx+b)…','stat:reg:mx'],['Linear Regression (a+bx)…','stat:reg:bx'],
+        ['Show stat.results','stat:results',null,!this.scope.stat]];
     } else if (kind==='actions') {
       title='Actions';
       rows=[['Undo','undo'],['Clear entry','clear-entry'],['Approximate','approximate'],
@@ -490,7 +524,8 @@ export class Calculator {
     } else if (kind === 'var') {
       title = 'Variables';
       rows = [['ans','text:ans'],...Object.entries(this.scope.vars).map(([k,v])=>[k+' = '+format(v,7),'text:'+k]),
-        ['Store value →','text:→']];
+        ...Object.keys(this.scope.models).map(name=>[name+'(x)','text:'+name+'(']),
+        ...(this.scope.stat?[['stat.results','text:stat.results']]:[]),['Store value →','text:→']];
     } else if (kind === 'type') {
       title = this.page === 'geometry' ? 'Shape' : 'Conversion';
       rows = (this.page === 'geometry' ? shapes.map(s=>s.label) : conversions.map(v=>v[0]))
@@ -524,6 +559,7 @@ export class Calculator {
 
   command(cmd) {
     this.error = '';
+    if (cmd.startsWith('stat:')) return this.statistics.command(cmd.slice(5));
     if (cmd.startsWith('catalog:') && this.popup?.kind==='catalog') return this.popup.command(cmd.slice(8));
     if (cmd.startsWith('plot:')) {
       this.#undo=[];
@@ -594,12 +630,23 @@ export class Calculator {
       return this.render();
     }
     if (tile) return this.enqueue(()=>this.launch(+tile.dataset.home));
-    if (item) return this.enqueue(()=>this.command(item.dataset.cmd));
     const plot = event.target.closest('#plot');
+    if (item && (!plot || this.trace===null && !this.graphs.selection))
+      return this.enqueue(()=>this.command(item.dataset.cmd));
     if (plot) {
       const rect = plot.getBoundingClientRect();
-      const x = Math.round(320*(event.clientX-rect.left)/rect.width);
-      return this.enqueue(()=>this.graphs.selection?this.graphs.pick(x):this.command('at:'+x));
+      const x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;
+      return this.enqueue(()=>{
+        if (this.graphs.selection) return this.graphs.pick(Math.round(320*x));
+        const g=this.doc.graph;
+        if (item?.dataset.cmd.startsWith('plot:eqedit:')) g.relation=+item.dataset.cmd.split(':')[2];
+        if (item?.dataset.cmd.startsWith('plot:edit:')) {
+          g.index=+item.dataset.cmd.split(':')[2];
+          g.relation=-1;
+        }
+        const position=plot.position?.(g.relation,x,y,rect.height/rect.width)??Math.round(320*x);
+        return this.command('at:'+position);
+      });
     }
   }
   key(k, ctrl, shift) { return this.enqueue(()=>this.#handle(k,ctrl,shift)); }
@@ -676,10 +723,10 @@ export class Calculator {
         else return this.graphs.key(k,shift);
       }
       if (ctrl && k==='Backspace') this.doc.graph.entry=true;
-      if (k==='Escape' && this.doc.graph.entry && this.doc.graph.functions.some(Boolean)) return this.command('plot:entry');
-      if (!this.doc.graph.entry && this.trace===null && !this.marker) {
+      if (k==='Escape' && this.doc.graph.entry && (this.doc.graph.functions.some(Boolean)||this.doc.graph.relations.length)) return this.command('plot:entry');
+      if (!ctrl && !this.doc.graph.entry && this.trace===null && !this.marker) {
         if (k==='Tab') return this.command('plot:new');
-        if (isEnter(k) || horizontal(k) || vertical(k)) return this.command('plot:edit');
+        if (isEnter(k) || horizontal(k) || vertical(k)) return this.command(this.graphs.equations.active?'plot:eqedit:'+this.doc.graph.relation:'plot:edit');
         if (k==='template'||k==='sqrt'||(ctrl && ['square','^','/'].includes(k))) this.graphs.newFunction();
       }
     }
@@ -707,6 +754,7 @@ export class Calculator {
     if (k === 'Home') return this.show('home');
     if (k === 'scratch') return this.show(this.page === 'calculate' ? 'graph':'calculate', 0);
     if (['menu','doc'].includes(k)) return this.openMenu(k);
+    if (this.page==='stats' && !ctrl && this.statistics.key(k)) return;
     if (this.page==='sorter') return this.documents.sorting.key(k,ctrl,shift);
     if (this.page==='blank' && k!=='Escape') return this.openMenu('apps');
     if (k === 'Escape') {
@@ -757,9 +805,16 @@ export class Calculator {
     if (this.page === 'graph' && this.trace !== null) {
       if (horizontal(k)) {
         const g=this.doc.graph;
+        if (this.graphs.equations.active) {
+          const row=await this.graphs.equations.evaluate(this.graphs.equations.active);
+          const n=(row.points?.length??(['upright','hyperbola'].includes(row.kind)?643:321))-1;
+          let j=Math.round(this.trace*n/320)+delta(k);
+          if (n===642 && j===321) j+=delta(k);
+          return this.plotCommand('at:'+j*320/n);
+        }
         return this.plotCommand('at:'+(this.trace+delta(k)*(shift?1:g.traceStep*320/g.width||5)));
       }
-      if (vertical(k)) return this.plotCommand(delta(k)<0?'zoom-in':'zoom-out');
+      if (vertical(k)) return this.graphs.cycleTrace(delta(k));
       if (isEnter(k)) return this.plotCommand('trace');
     }
     if (this.editingText) {
@@ -821,7 +876,7 @@ export class Calculator {
   calcHTML() {
     return `<div class="paper">
       <div class="tape">${this.doc.history.map((row,i) =>
-        `<button class="history" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.exact||format(row.v,this.settings)}${row.unit?' '+escape(row.unit):''}">${this.tape.part(i,false,historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings))}</button>`).join('')}</div>
+        `<button class="history${row.fit?' regression-history':''}" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.fit?'stat.results':row.exact||format(row.v,this.settings)}${row.unit?' '+escape(row.unit):''}">${this.tape.part(i,false,row.fit?escape(row.q):historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings,i))}</button>`).join('')}</div>
       ${this.editor('')}${this.tape.rail()}
     </div>`;
   }
@@ -830,8 +885,9 @@ export class Calculator {
     const entry=g.entry?`<div class="graph-input">
       <button data-cmd="next" aria-label="Next function"><i style="--curve:${g.functions[g.index]?graphColors[g.index]:'transparent'}"></i>f${g.index+1}(x)=</button>${this.editor('')}
       ${button('menu:list','☷','Function list')}</div>`:'';
-    const controls=g.functions.some(Boolean)&&!g.entry&&!this.graphs.selection?`<div class="graph-actions">
-      ${button('analysis',icon('graph'),'Analyze graph')}${button('next','ƒ+','Next function')}${button('table','▦','Function table')}</div>`:'';
+    const hasFunctions=g.functions.some(Boolean);
+    const controls=(hasFunctions||g.relations.length)&&!g.entry&&!this.graphs.selection?`<div class="graph-actions">
+      ${hasFunctions?button('analysis',icon('graph'),'Analyze graph'):button('trace','⊕','Trace equation')}${button('next','ƒ+','Next function')}${hasFunctions?button('table','▦','Function table'):button('menu:equations','☷','Equations')}</div>`:'';
     const table=g.split?`<div class="linked-table"><div class="table-view" id="values"></div>
       <div class="table-actions">${button('prev','◂','Previous values')}${button('more','▸','More values')}${button('plot:remove-table','×','Remove table')}</div></div>`:'';
     return `<div class="graph-view${g.split?' with-table':''}"><div class="chart"><div id="plot"></div>
@@ -844,7 +900,17 @@ export class Calculator {
     if (g.split) this.drawTable().catch(error=>notice(error.message,true));
     const samples = await this.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount);
     if (!plot.isConnected) return;
-    plot.innerHTML = graphSVG(g,samples,this.trace,this.marker,320*plot.clientHeight/(plot.clientWidth||320));
+    const rows=await this.graphs.equations.data();
+    if (!plot.isConnected) return;
+    const height=320*plot.clientHeight/(plot.clientWidth||320);
+    const frame={...g,height:g.height||g.width*height/320};
+    plot.innerHTML = graphSVG(g,samples,this.trace,this.marker,height,rows);
+    this.graphs.equations.attach(plot,rows,frame);
+    const issue=rows.find(r=>r.error);
+    if (issue && this.trace===null && !this.marker) {
+      $('trace').hidden=false;
+      $('trace').textContent=issue.error;
+    }
     if (this.marker) {
       const {kind,x,y,amount} = this.marker;
       const tag = ({zero:'Zero',min:'Min',max:'Max',intersection:'Intersection'})[kind];
@@ -855,6 +921,10 @@ export class Calculator {
       $('trace').textContent = message;
     } else if (this.trace !== null) {
       $('trace').hidden = false;
+      if (rows[g.relation]) {
+        $('trace').textContent=this.graphs.equations.traceText(frame,rows[g.relation],this.trace);
+        return;
+      }
       const index=this.trace, x=coord(g,index);
       const y=Number.isInteger(index)?samples[g.index][index]:(await this.plotData(g,x,0,1))[g.index][0];
       if (plot.isConnected) $('trace').textContent='x = '+format(x,6)+'   y = '+(Number.isFinite(y)?format(y,this.settings):'undef');
@@ -863,7 +933,7 @@ export class Calculator {
   tableHTML() {
     return `<div class="table-view" id="values"></div><div class="table-actions">
       ${button('prev','↑','Previous values')}${button('step-down','−','Halve step')}
-      <span>Step ${format(this.doc.tableStep,5)}</span>
+      <span>${this.graphs.equations.active?'Stride '+this.doc.graph.relationStep:'Step '+format(this.doc.tableStep,5)}</span>
       ${button('step-up','+','Double step')}${button('more','↓','More values')}${button('graph','Graph')}
     </div>`;
   }
@@ -874,7 +944,7 @@ export class Calculator {
       return `<td class="${s.row===n && s.col===c?'current':''}"><button data-cell="${id}" data-cmd="cell:${n}:${c}" aria-label="${id}"></button></td>`;
     }).join('')}</tr>`;
     return `<div class="table-view grid-view" id="grid"><table><thead>
-      <tr><th>${button('sheet-up','▴','Previous rows')}</th>${Array.from(columns,(col,i)=>`<th class="${i===s.col?'active-col':''}">${col}</th>`).join('')}</tr>
+      <tr><th>${button('sheet-up','▴','Previous rows')}</th>${Array.from(columns,(col,i)=>`<th class="${i===s.col?'active-col':''}">${button('stat:column:'+i,col+(s.names[i]?' '+escape(s.names[i]):''),'Name column '+col)}</th>`).join('')}</tr>
       </thead><tbody>${Array.from({length:6},(_,i)=>row(start+i)).join('')}</tbody></table></div>
       <div class="sheet-input">${button('edit-cell',cellKey(s.row,s.col),'Edit selected cell')}${this.editor('Enter a value or formula')}
       ${button('accept','✓','Confirm cell')}${button('sheet-down','▾','More rows')}</div>`;
@@ -897,6 +967,7 @@ export class Calculator {
   async drawTable() {
     const node = $('values');
     const {graph,tableStart:start,tableStep:step} = this.doc;
+    if (this.graphs.equations.active) return this.graphs.equations.table(node);
     if (!graph.functions.some(Boolean)) {
       node.innerHTML = `<div class="empty-table">${button('graph','Add a graph function')}</div>`;
       return;
@@ -912,7 +983,7 @@ export class Calculator {
     const state = this.doc[this.page];
     const type = this.page === 'geometry' ? shapes[state.type].label :
       this.page === 'science' ? conversions[state.type][0] : '';
-    const hint = this.page === 'geometry' ? shapes[state.type].fields : this.page === 'stats' ? 'List, e.g. 2, 4, 6, 8' : 'Value';
+    const hint = this.page === 'geometry' ? shapes[state.type].fields : 'Value';
     let rows = '';
     try {
       rows = toolResults(this.page,state).map(([label,v]) =>
@@ -929,6 +1000,7 @@ export class Calculator {
     else if (this.page === 'graph') content=this.graphHTML();
     else if (this.page === 'table') content=this.tableHTML();
     else if (this.page === 'sheet') content=this.sheetHTML();
+    else if (this.page === 'stats') content=this.statistics.html();
     else if (this.page === 'sorter') content=this.documents.sorterHTML();
     else if (this.page === 'blank') content='<button class="blank-page" data-cmd="menu:apps">Press <b>menu</b></button>';
     else if (this.page === 'notes') content='<textarea id="notes" aria-label="Notes" placeholder="Write a note…" maxlength="12000" spellcheck="false"></textarea>';
@@ -963,7 +1035,7 @@ export class Calculator {
       if (!this.popup && !$('dialog').open) notes.focus({preventScroll:true});
     }
     const draw = this.page === 'graph' ? this.drawPlot() : this.page === 'table' ? this.drawTable() :
-      this.page === 'sheet' ? this.drawSheet() : null;
+      this.page === 'sheet' ? this.drawSheet() : this.page==='stats'?this.statistics.draw():null;
     draw?.catch(error => notice(error.message,true));
   }
 }

@@ -1,5 +1,6 @@
 import {escape} from './ui.js';
 import {format, pretty, clamp, graphColors} from './workspace.js';
+import {relationPoints,relationPoint} from './relations.js';
 
 // Preserve equal units on both axes. Sample at screen resolution and break
 // the polyline at domain holes and large jumps across an asymptote.
@@ -8,10 +9,10 @@ export const sampleCount = W + 1;
 const label = (x,y,t,anchor='start') => `<text x="${x}" y="${y}" fill="#101010" text-anchor="${anchor}" font-family="Arial,sans-serif" font-size="9.4" stroke="white" stroke-width="2" paint-order="stroke">${t}</text>`;
 export const coord = (graph,i) => graph.cx + graph.width * (i/W - .5);
 
-export function graphSVG(graph, curves, trace, marker=null, height=181) {
+export function graphSVG(graph, curves, trace, marker=null, height=181, relations=[]) {
   const H=clamp(height,42,1180);
   const scale=W/graph.width;
-  const h=graph.height||graph.width*213/320, vscale=H/h;
+  const h=graph.height||graph.width*H/W, vscale=H/h;
   const x0=W/2-graph.cx*scale, y0=H/2+graph.cy*vscale;
   const tick=(span,step)=>{
     if (step>0) return Math.max(span/120,step);
@@ -81,13 +82,77 @@ export function graphSVG(graph, curves, trace, marker=null, height=181) {
     const name='f'+(j+1)+'(x)='+pretty(graph.functions[j]).replaceAll('^2','²').replaceAll('^3','³');
     const title=name.length>22?name.slice(0,21)+'…':name;
     const width=Math.min(W-6,title.length*6.6);
-    for (let d=28;d<161;d+=4) {
-      const i=160+((j%2)?-1:1)*d, y=y0-values[i]*vscale-7;
-      if (!Number.isFinite(y)||y<24||y>H-8||Math.abs(y-y0)<10||occupied.some(top=>Math.abs(y-top)<17)) continue;
-      const x=clamp(i+6,3,W-width-3);
-      labels+=`<text data-cmd="plot:edit:${j}" x="${x}" y="${y.toFixed(2)}" font-family="Arial,sans-serif" font-size="12" fill="${graphColors[j]}" stroke="white" stroke-width="2.2" paint-order="stroke">${escape(title)}</text>`;
-      occupied.push(y);
-      break;
+    let placed=false;
+    for (const direction of [j%2?-1:1,j%2?1:-1]) {
+      for (let k=0;k<=160;k++) {
+        const d=(k+28)%161;
+        const i=160+direction*d, y=y0-values[i]*vscale-7;
+        if (!Number.isFinite(y)||y<24||y>H-8||occupied.some(top=>Math.abs(y-top)<17)) continue;
+        const x=clamp(i+(direction<0?-width-6:6),3,W-width-3);
+        if ((y<34 && x<70)||Math.abs(y-y0)<6) continue;
+        labels+=`<text data-cmd="plot:edit:${j}" x="${x}" y="${y.toFixed(2)}" font-family="Arial,sans-serif" font-size="12" fill="${graphColors[j]}" stroke="white" stroke-width="2.2" paint-order="stroke">${escape(title)}</text>`;
+        occupied.push(y);
+        placed=true;
+        break;
+      }
+      if (placed) break;
+    }
+  });
+  const view={...graph,height:h};
+  const base=graph.functions.filter(Boolean).length;
+  relations.forEach((row,i)=>{
+    if (row.error) return;
+    const color=graphColors[(base+i)%graphColors.length];
+    const points=relationPoints(row,view);
+    const project=([x,y])=>[x0+x*scale,y0-y*vscale];
+    const path=[];
+    const candidates=[];
+    let last=null;
+    for (const point of points) {
+      if (!point) { last=null; continue; }
+      const [x,y]=project(point);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) { last=null; continue; }
+      const jump=row.points&&last&&(Math.abs(y-last[1])>H*2 || Math.abs(x-last[0])>W*2);
+      path.push((!last||jump?'M':'L')+clamp(x,-W*100,W*100).toFixed(2)+' '+clamp(y,-H*100,H*100).toFixed(2));
+      if (x>4 && x<W-4 && y>4 && y<H-4) candidates.push([x,y]);
+      last=[x,y];
+    }
+    if (!path.length) return;
+    const cmd='plot:eqedit:'+i, title=escape(row.text);
+    paths+=`<g data-equation="${i}" data-shape="${row.kind}" stroke="${color}" aria-label="${title}">
+      <path d="${path.join('')}" stroke-width="2" data-cmd="${cmd}"/>
+      <path d="${path.join('')}" stroke="transparent" stroke-width="9" data-cmd="${cmd}"/>
+    </g>`;
+    if (graph.labels!==false && candidates.length && occupied.length<7) {
+      const labelText=row.text.length>33?row.text.slice(0,32)+'…':row.text;
+      // Pick an outlying point where the caption clears the axes, controls
+      // and previous captions. When the pane fills up, keep the graph readable.
+      const width=labelText.length*6.9;
+      let best=null;
+      for (const [px,py] of candidates) {
+        for (const side of [1,-1]) {
+          const x=side>0?px+5:px-5-width;
+          const y=py+(py<y0?-4:13);
+          if (x<3 || x+width>W-3 || y<16 || y>H-7 || (x<68&&y<33)) continue;
+          if (Math.abs(y-y0-4)<15 || occupied.some(top=>Math.abs(y-top)<16)) continue;
+          const crosses=x<x0+3&&x+width>x0-3;
+          const score=Math.abs(px-W/2)*.64+Math.abs(py-H/2)+(side===1?px-W/2:W/2-px)*.5
+            -(crosses?130:0)+(side===(i%2?-1:1)?20:0);
+          if (!best||score>best.score) best={x,y,score,side};
+        }
+      }
+      if (best) {
+        const {x,y,side}=best;
+        labels+=`<text data-cmd="${cmd}" x="${(side===1?x:x+width).toFixed(2)}" y="${y.toFixed(2)}" text-anchor="${side===1?'start':'end'}" font-family="TI-Nspire Sans,Arial,sans-serif" font-size="12" fill="${color}" stroke="white" stroke-width="2" paint-order="stroke">${escape(labelText)}</text>`;
+        occupied.push(y);
+      }
+    }
+    if (trace!=null && i===graph.relation) {
+      const {point}=relationPoint(points,trace);
+      if (point) {
+        const [x,y]=project(point);
+        if (Number.isFinite(x)&&Number.isFinite(y)) paths+=`<circle data-trace="equation" cx="${x}" cy="${y}" r="3.5" stroke="white" fill="${color}"/>`;
+      }
     }
   });
   if (marker && marker.kind !== 'area') {
@@ -97,7 +162,7 @@ export function graphSVG(graph, curves, trace, marker=null, height=181) {
       paths += `<path d="M0 ${y+marker.amount*x*vscale/scale} L${W} ${y-marker.amount*(W-x)*vscale/scale}" stroke="#ca6234" stroke-width="1.35" stroke-dasharray="4 2"/>`;
     }
     paths += `<circle cx="${x}" cy="${y}" r="3.6" fill="${color}" stroke="white" stroke-width="1"/>`;
-  } else if (trace !== null) {
+  } else if (trace !== null && !relations[graph.relation]) {
     const series=curves[graph.index];
     const value=Number.isInteger(trace)?series?.[trace]:series?.[Math.floor(trace)]*(1-trace%1)+series?.[Math.ceil(trace)]*(trace%1);
     const y=y0-value*vscale;

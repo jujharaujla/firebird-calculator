@@ -2,6 +2,8 @@ import { escape, dialog, close, notice } from './ui.js';
 import { format, pretty, clamp, maxCurves } from './workspace.js';
 import { analyze, tools } from './analysis.js';
 import { coord } from './plot.js';
+import { Equations } from './graph-equations.js';
+import { relationPoints } from './relations.js';
 
 const number = value=>Number(value.toPrecision(10));
 const curves = g=>g.functions.map((fn,i)=>fn?i:-1).filter(i=>i>=0);
@@ -12,24 +14,29 @@ const menu=(title,rows)=>({title,rows});
 // as the graph. The numeric evaluator is always the emulated ARM calculator.
 export class GraphTools {
   selection=null;
-  constructor(calc) { this.calc=calc; }
+  constructor(calc) { this.calc=calc; this.equations=new Equations(calc); }
   get g() { return this.calc.doc.graph; }
   menu(kind) {
     const g=this.g;
+    const equationMenu=this.equations.menu(kind);
+    if (equationMenu) return equationMenu;
     if (kind==='menu') return menu('Graphs',[
       ['Actions','menu:graphActions'],['View','menu:graphView'],['Graph Entry/Edit','menu:relations'],
       ['Window/Zoom','menu:window'],['Trace','menu:tracing'],['Analyze Graph','menu:analyze'],
       ['Table','menu:graphTable'],['Settings…','settings'],
     ]);
     if (kind==='graphActions') return menu('Actions',[
-      ['Edit function','plot:edit'],['Delete function…','plot:delete'],['Next function','next'],['Variables','menu:var'],
+      [this.equations.active?'Edit equation':'Edit function',this.equations.active?'plot:eqedit:'+g.relation:'plot:edit'],
+      [this.equations.active?'Delete equation…':'Delete function…',this.equations.active?'plot:eqdelete:'+g.relation:'plot:delete'],
+      ['Next function','next'],['Variables','menu:var'],['Equations','menu:equations',null,!g.relations.length],
     ]);
     if (kind==='graphView') return menu('View',[
       [g.axes?'Hide Axes':'Show Axes','plot:axes'],[g.grid?'Hide Grid':'Show Grid','plot:grid'],
       [g.entry?'Hide Entry Line':'Show Entry Line','plot:entry'],[g.labels?'Hide Labels':'Show Labels','plot:labels'],
     ]);
     if (kind==='relations') return menu('Graph Entry/Edit',[
-      ['Function','plot:new'],['Edit functions','menu:list'],['Table','menu:graphTable'],
+      ['Function','plot:new'],['Equation','menu:equation'],['Parametric','plot:eq:parametric'],
+      ['Polar','plot:eq:polar'],['Edit functions','menu:list'],['Edit equations','menu:equations',null,!g.relations.length],
     ]);
     if (kind==='list') return menu('Functions',[
       ...curves(g).map(i=>['f'+(i+1)+'(x) = '+pretty(g.functions[i]).slice(0,22),'plot:edit:'+i]),
@@ -56,6 +63,7 @@ export class GraphTools {
     if (index<0 || index>=maxCurves) return notice('There are 99 function slots.',true);
     while (index>=g.functions.length) {g.functions.push('');g.drafts.push('');}
     g.index=index;
+    g.relation=-1;
     g.entry=true;
     this.selection=this.calc.trace=this.calc.marker=null;
     this.calc.cursor=this.calc.input.length;
@@ -71,9 +79,28 @@ export class GraphTools {
     return this.edit(index<0?this.g.functions.length:index);
   }
   change() { this.calc.touch();this.calc.render(); }
+  cycleTrace(direction) {
+    const {g}=this;
+    const list=[...curves(g),...g.relations.map((_,i)=>-1-i)];
+    if (list.length<2) return;
+    const index=list.indexOf(g.relation>=0?-1-g.relation:g.index);
+    const next=list[(index+direction+list.length)%list.length];
+    if (next<0) {
+      g.relation=-1-next;
+      g.relationStart=0;
+      g.relationStep=1;
+    } else {
+      g.index=next;
+      g.relation=-1;
+    }
+    this.change();
+  }
   async command(text) {
     const [cmd,arg]=text.split(':'), {calc,g}=this;
     this.selection=null;
+    if (cmd==='eq') return this.equations.edit(arg);
+    if (cmd==='eqedit') return this.equations.edit(null,+arg);
+    if (cmd==='eqdelete') return this.equations.remove(+arg);
     if (cmd==='window' || cmd==='step') return this.windowForm(cmd==='step');
     if (cmd==='delete') {
       calc.render();
@@ -81,6 +108,7 @@ export class GraphTools {
       return dialog('Delete Function',`<form><p>Delete f${index+1}(x) from this page?</p>
         <div class="row"><button type="button" data-action="cancel">Cancel</button><button type="submit" class="primary">Delete</button></div></form>`,()=>{
         g.functions[index]=g.drafts[index]='';
+        delete calc.scope.models['f'+(index+1)];
         this.edit(index); close(); this.change();
       });
     }
@@ -102,12 +130,17 @@ export class GraphTools {
     if (cmd==='edit') this.edit(arg===undefined?g.index:+arg);
     if (cmd==='entry') {
       if (g.entry) g.entry=false;
+      else if (this.equations.active) return this.equations.edit(null,g.relation);
       else this.edit(g.index);
     }
     if (['axes','grid','labels'].includes(cmd)) g[cmd]=!g[cmd];
     if (cmd==='square') g.height=0;
     if (cmd==='fit') {
       const values=(await calc.plotData(g,coord(g,0),g.width/320,321)).flatMap(x=>Array.from(x).filter(Number.isFinite));
+      const frame={...g,height:g.height||g.width*213/320};
+      for (const row of await this.equations.data()) {
+        if (!row.error) for (const point of relationPoints(row,frame)) if (point) values.push(point[1]);
+      }
       if (!values.length) throw Error('No values in this window.');
       const low=Math.min(...values),high=Math.max(...values);
       g.cy=clamp((low+high)/2,-1e10,1e10);

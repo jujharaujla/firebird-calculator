@@ -1,4 +1,6 @@
 import {validUnit} from './units.js';
+import {readRelations} from './relations.js';
+import {readFit,readModels} from './regression.js';
 import { validRatio, numeric } from './rational.js';
 import { emptySheet, readSheet } from './sheet.js';
 export const pages = ['home','calculate','graph','geometry','table','stats','notes','science','sheet','blank','sorter','data','program'];
@@ -9,10 +11,11 @@ export const graphColors = Array.from({length:maxCurves},(_,i)=>pens[i%pens.leng
 
 export function newSheet(title = 'Scratchpad') {
   return {
-    title, history: [], vars: {}, ratios:{}, input: '', notes: '', last: 'calculate', sheet:emptySheet(),
-    graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, cx:0, cy:0, width:20, height:0,
-      stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0 },
-    geometry: {type: 0, input: ''}, stats: {input: ''}, science: {type: 0, input: ''},
+    title, history: [], vars: {}, ratios:{}, models:{}, stat:null, input: '', notes: '', last: 'calculate', sheet:emptySheet(),
+    graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, relations:[], relation:-1, cx:0, cy:0, width:20, height:0,
+      stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0,
+      relationStart:0, relationStep:1 },
+    geometry: {type: 0, input: ''}, stats: {input:'',y:'',plot:'auto',mean:false,regression:false,residual:false,bins:0}, science: {type: 0, input: ''},
     tableStart: -3, tableStep: 1, modified: Date.now(),
     data: {input:'',points:[]}, program: {source:'',output:''},
   };
@@ -44,7 +47,7 @@ function settingsFor(s={}) {
 }
 
 export function newPane(last='blank') {
-  const {title,modified,vars,ratios,...pane}=newSheet();
+  const {title,modified,vars,ratios,models,stat,...pane}=newSheet();
   pane.last=last;
   return pane;
 }
@@ -52,7 +55,7 @@ export function newPage(app='blank') {
   return {layout:1,active:0,x:50,y:50,panes:[newPane(app)]};
 }
 export function newProblem() {
-  return {name:'',page:0,vars:{},ratios:{},pages:[newPage()]};
+  return {name:'',page:0,vars:{},ratios:{},models:{},stat:null,pages:[newPage()]};
 }
 export function newBook(title,settings,source) {
   const problem=newProblem();
@@ -64,10 +67,12 @@ export function newBook(title,settings,source) {
     book.modified=old.modified;
     problem.vars=old.vars;
     problem.ratios=old.ratios;
+    problem.models=old.models??{};
+    problem.stat=old.stat??null;
     const apps=[];
     const add=(app,used)=>{ if (used || old.last===app) apps.push(app); };
     add('calculate',old.history.length || old.input);
-    add(old.last==='table'?'table':'graph',old.graph.functions.some(Boolean) || old.graph.drafts.some(Boolean));
+    add(old.last==='table'?'table':'graph',old.graph.functions.some(Boolean) || old.graph.drafts.some(Boolean) || old.graph.relations?.length);
     add('geometry',old.geometry.input || old.geometry.type);
     add('sheet',old.sheet.input || Object.keys(old.sheet.cells).length);
     add('stats',old.stats.input);
@@ -136,7 +141,7 @@ function readVariables(item) {
       if (validRatio(exact) && numeric(exact)===value) ratios[name]=exact;
     }
   }
-  return {vars,ratios};
+  return {vars,ratios,models:readModels(item.models),stat:readFit(item.stat)};
 }
 function readPage(page) {
   if (!page || !Number.isInteger(page.layout) || !paneCounts[page.layout] ||
@@ -208,7 +213,11 @@ function readPane(item,named) {
     doc.input = string(item.input);
     doc.last = validApp(item.last) && (named || item.last!=='blank') ? item.last : 'calculate';
     doc.history = item.history.slice(-120).filter(row => row && typeof row.q === 'string' && Number.isFinite(row.v))
-      .map(row => ({q:string(row.q),v:row.v,...(validUnit(row.unit)?{unit:row.unit}:{}),...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})}));
+      .map(row => {
+        const fit=readFit(row.fit);
+        return {q:string(row.q),v:row.v,...(fit?{fit}:{}),...(validUnit(row.unit)?{unit:row.unit}:{}),
+          ...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})};
+      });
     doc.program.source=string(item.program?.source,12000);
     doc.program.output=string(item.program?.output,6000);
     doc.data.input=string(item.data?.input);
@@ -217,6 +226,13 @@ function readPane(item,named) {
     doc.sheet = readSheet(item.sheet);
     const count=clamp(Math.max(3,...['functions','drafts'].map(field=>Array.isArray(item.graph[field])?item.graph[field].length:0)),3,maxCurves);
     doc.graph.index=index(item.graph.index,count);
+    doc.graph.relations=readRelations(item.graph.relations);
+    doc.graph.relationStart=Math.floor(clamp(finite(item.graph.relationStart,0),0,642));
+    doc.graph.relationStep=Math.floor(clamp(finite(item.graph.relationStep,1),1,512));
+    const selected=item.graph.relation;
+    doc.graph.relation=Number.isInteger(selected) && doc.graph.relations[selected]?selected:-1;
+    if (doc.graph.relation<0 && doc.graph.relations.length &&
+        !(Array.isArray(item.graph.functions) && item.graph.functions.some(Boolean))) doc.graph.relation=0;
     for (const key of ['axes','labels','entry']) doc.graph[key]=item.graph[key]!==false;
     for (const key of ['grid','split']) doc.graph[key]=item.graph[key]===true;
     for (const key of ['height','stepX','stepY','traceStep']) {
@@ -229,6 +245,10 @@ function readPane(item,named) {
     for (const axis of ['cx','cy']) doc.graph[axis] = clamp(finite(item.graph[axis], 0),-1e10,1e10);
     doc.graph.width = clamp(finite(item.graph.width,20), 1e-5, 1e9);
     for (const field of ['geometry','stats','science']) doc[field].input = string(item[field]?.input);
+    doc.stats.y=string(item.stats?.y);
+    doc.stats.plot=['dot','box','histogram','scatter','line'].includes(item.stats?.plot)?item.stats.plot:'auto';
+    for (const key of ['mean','regression','residual']) doc.stats[key]=item.stats?.[key]===true;
+    doc.stats.bins=index(item.stats?.bins,31);
     doc.geometry.type = index(item.geometry?.type, shapes.length);
     doc.science.type = index(item.science?.type, conversions.length);
     doc.tableStart = clamp(finite(item.tableStart,-3),-1e12,1e12);

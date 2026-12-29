@@ -91,6 +91,10 @@ export function connectInput(emu) {
   document.addEventListener('keydown',panelKeyboard,true);
   $('display').addEventListener('click',event=>{
     if (!emu.personal && emu.on && !emu.busy && !event.target.closest('[data-action]')) {
+      // A pointer-selected LCD cell must not keep keyboard focus while its
+      // save is pending. Otherwise a quick Enter re-clicks the old cell.
+      const button=event.target.closest('button');
+      if (event.detail && button===document.activeElement) button.blur();
       emu.calc.click(event);
     }
   });

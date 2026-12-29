@@ -184,6 +184,19 @@
 .history .ratio { display:inline-flex; flex-direction:column; align-items:stretch; font-size:.9em; }
 .history .ratio > span { text-align:center; padding:.35cqw 1cqw; }
 .history .ratio > span:first-child { border-bottom:.35cqw solid; }
+#display .regression-history > span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:4.65cqw;width:100%;margin:0;}
+.regression-history output {width:90%;padding:1.35cqw 1.8cqw .85cqw .2cqw;margin-right:1.6cqw;}
+.regression-matrix {
+  display:grid; grid-template-columns:24% 1fr; gap:0 .8cqw; text-align:center;
+  border-inline:.34cqw solid; padding:.5cqw 1cqw; font:4.35cqw/1.36 var(--math);
+  background:linear-gradient(currentColor,currentColor) top left/1cqw .34cqw no-repeat,
+    linear-gradient(currentColor,currentColor) bottom left/1cqw .34cqw no-repeat,
+    linear-gradient(currentColor,currentColor) top right/1cqw .34cqw no-repeat,
+    linear-gradient(currentColor,currentColor) bottom right/1cqw .34cqw no-repeat;
+}
+.regression-matrix > span[data-cmd]:hover {background:#e3efff;color:#000;}
+.regression-matrix > span {overflow-wrap:anywhere;}
+.regression-matrix > span:nth-child(2) {font-size:4cqw;}
 .entry {
   position: relative; color: #12171d; background: white;
   min-height:9cqw; padding:0 1.5cqw; flex: none;
@@ -235,6 +248,7 @@
 .linked-table { display:flex; flex-direction:column; min-width:0; width:50%; border:.4cqw solid #009f8c; }
 .linked-table .table-view {flex:1; background:#f3f3f3; min-height:0;}
 .linked-table .table-view td,.linked-table .table-view th { white-space:nowrap; min-width:18cqw; }
+.linked-table .table-view .coord-table :is(td,th) {min-width:0;font-size:3.75cqw;}
 #display .linked-table .table-actions {height:7cqw;justify-content:end;}
 #display .linked-table .table-actions button {width:9cqw;font-size:4.6cqw;}
 .bounds-overlay {position:absolute;inset:0;pointer-events:none;}
@@ -275,6 +289,20 @@
 .tool-view { display:flex; flex-direction:column; height:calc(100% - 8.44cqw); }
 #display .tool-view > button { background:#e8f3fe; color:#174980; padding:1.5cqw 3cqw; font-size:4.9cqw; justify-content: space-between; }
 .tool-view .entry { border-bottom:.4cqw solid #a9bbc9; }
+.statistics-view {display:grid;grid-template-columns:8.7cqw 1fr;grid-template-rows:minmax(0,1fr) 9.5cqw;height:calc(100% - 8.44cqw);position:relative;}
+.split .statistics-view {height:100%;}
+#display .statistics-view :is(.horizontal-axis,.vertical-axis) {
+  background:#ececec;font:4.25cqw/1 var(--type);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  padding:.4cqw;color:#292929;
+}
+#display .statistics-view .vertical-axis {writing-mode:vertical-rl;transform:rotate(180deg);grid-area:1/1;}
+#display .statistics-view .horizontal-axis {grid-area:2/2;}
+#display .statistics-view button:is(:hover,:focus-visible) {background:#d0e3f6;box-shadow:inset 0 0 0 .3cqw #226fae;}
+#stats-chart {grid-area:1/2;min-width:0;min-height:0;}
+#stats-chart :is(p,span) {font:4.8cqw var(--type);padding:3cqw;}
+#stats-chart svg,.other-graph svg {height:100%;width:100%;display:block;}
+#stats-chart [data-mark] {cursor:crosshair;}
+#stats-chart [data-mark]:hover {fill:#bf0d21;}
 #tool-results { padding:1cqw 3cqw; overflow-y:auto; scrollbar-width:thin; }
 #tool-results div { display:flex; justify-content:space-between; gap:1cqw; line-height:8.3cqw; font-size:4.65cqw; }
 #tool-results strong { color:#064698; font-weight:500; }

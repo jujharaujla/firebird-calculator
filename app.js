@@ -49,7 +49,7 @@ async function run(cmd) {
       return;
     }
     const fill = () => {
-      emu.calc.doc.stats.input = list;
+      Object.assign(emu.calc.doc.stats,{input:list,y:'',plot:'auto',regression:false,mean:false,residual:false});
       emu.calc.show('stats');
     };
     if (!emu.calc.doc.stats.input || emu.calc.doc.stats.input === list) return fill();

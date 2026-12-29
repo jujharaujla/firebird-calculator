@@ -4,6 +4,7 @@ import { $, escape, notice, dialog, close } from './ui.js';
 import { currentPage, currentProblem, activeSheet, newBook, newPage, newProblem, newPane, changeLayout,
   groupPages, format, clamp, titles, pages } from './workspace.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
+import { previewModels } from './statistics.js';
 
 const apps = [
   ['Calculator','calculate'],['Graphs','graph'],['Geometry','geometry'],
@@ -37,6 +38,8 @@ function smallGrid(sheet) {
 function preview(pane,index=0) {
   const {last,history}=pane;
   if (last==='blank') return '<em>Press menu</em>';
+  if (last==='stats' && pane.stats.input && pane.stats.plot!=='auto')
+    return `<span class="other-graph" data-graph-pane="${index}"></span>`;
   if (last==='graph' || last==='table') {
     return `<span class="other-graph" data-graph-pane="${index}"></span>`;
   }
@@ -128,13 +131,17 @@ export class Documents {
         <button type="button" class="primary" data-action="firmware">Calculator &amp; firmware</button>`);
     }
     if (!this.page) return this.calc.show(app,0);
-    if (this.calc.doc.last==='blank') return this.calc.show(app);
+    if (this.calc.doc.last==='blank') {
+      if (app==='graph') previewModels(this.calc.doc.graph,this.problem);
+      return this.calc.show(app);
+    }
     return this.insert(app);
   }
   insert(app='blank',copy=false) {
     const problem=this.problem;
     if (problem.pages.length>=50) return this.fail('A problem can hold 50 pages.');
     const data=copy?structuredClone(this.page):newPage(app);
+    if (!copy&&app==='graph') previewModels(data.panes[0].graph,problem);
     problem.pages.splice(++problem.page,0,data);
     if (copy && this.sorter) return this.refresh();
     this.open();
@@ -338,8 +345,10 @@ export class Documents {
     if (!pane || !el.isConnected) return;
     const g=pane.graph;
     try {
+      if (pane.last==='stats') return await this.calc.statistics.draw(el,pane.stats,problem,true);
       const samples=await this.calc.plotData(g,coord(g,0),g.width/(sampleCount-1),sampleCount,undefined,pane,problem,el);
-      if (el.isConnected) el.innerHTML=graphSVG(g,samples,null,null,320*el.clientHeight/(el.clientWidth||320));
+      const rows=el.isConnected?await this.calc.graphs.equations.data(g,pane,problem):[];
+      if (el.isConnected) el.innerHTML=graphSVG(g,samples,null,null,320*el.clientHeight/(el.clientWidth||320),rows);
     } catch { if (el.isConnected) el.textContent='Graphs'; }
   }
   sorterHTML() {

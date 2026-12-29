@@ -4,12 +4,14 @@ export const columns = 'ABC';
 export const rows = 30;
 export const cellKey = (row,col) => columns[col] + (row+1);
 export const validCell = key => /^[A-C](?:[1-9]|[12][0-9]|30)$/.test(key);
-export const emptySheet = () => ({cells:{},row:0,col:0,input:'',editing:false});
+export const emptySheet = () => ({cells:{},names:['','',''],row:0,col:0,input:'',editing:false});
+export const validListName = name=>typeof name==='string' && /^[a-z][a-z0-9_]{0,14}$/.test(name);
 
 export function readSheet(source) {
   const s = emptySheet();
   if (!source || typeof source !== 'object') return s;
   const str = value=>typeof value==='string' ? value.slice(0,120) : '';
+  s.names=s.names.map((_,i)=>validListName(source.names?.[i])?source.names[i]:'');
   for (const [k,v] of Object.entries(source.cells ?? {})) {
     if (validCell(k) && str(v).trim()) s.cells[k] = str(v);
   }

@@ -191,3 +191,50 @@
 #dialog .filename input {width:49cqw;height:8.6cqw;}
 #dialog [data-panel=save-as] .file-actions {height:8cqw;}
 #dialog [data-panel=save-as] .file-actions button {min-width:17cqw;}
+
+/* Equation coefficients occupy the entry area at the foot of the graph. */
+#screen #dialog[data-type=equation] {
+  inset:auto .6cqw .6cqw; width:auto; margin:0;
+  border:.32cqw solid #1a1a1a; box-shadow:0 -.5cqw .4cqw #0002;
+}
+#dialog[data-type=equation] .dialog-head {height:6.8cqw;}
+#screen:has(#dialog[open][data-type=equation]) :is(.graph-input,.graph-actions) {visibility:hidden;}
+#dialog[data-type=equation] #dialog-body {padding:1.3cqw 1.65cqw;}
+#dialog [data-panel=equation] .row {margin-top:.8cqw;padding:.7cqw 0 0;justify-content:flex-end;}
+#dialog [data-panel=equation] #eq-delete {margin-right:auto;}
+#dialog .eq-expression,#dialog .eq-parameters > div {
+  color:#111; font:5.3cqw/1.14 var(--math); text-align:center;white-space:nowrap;
+}
+#dialog .eq-expression input:not([type]),#dialog .eq-parameters > div input:not([type]) {
+  display:inline-block; vertical-align:baseline; text-align:center;
+  width:12.5cqw; font:5cqw/1 var(--math); height:7.9cqw; padding:0 .35cqw;
+  border:.32cqw dashed #444; color:#111;
+}
+#dialog .eq-expression input:focus,#dialog .eq-parameters input:focus {background:#e4f0fc;}
+#dialog .eq-ratio {display:inline-flex;flex-direction:column;vertical-align:middle;}
+#dialog .eq-ratio > span {padding:.68cqw 1cqw;}
+#dialog .eq-ratio > span:first-child {border-bottom:.35cqw solid;}
+#dialog .eq-parameters {display:grid;gap:1.6cqw;}
+#dialog .eq-parameters label {font:5.3cqw/1 var(--math);display:grid;grid-template-columns:18cqw 1fr;align-items:center;}
+#dialog .eq-parameters label input:not([type]) {font:5.15cqw/1 var(--math);}
+#dialog .eq-parameters > div input:not([type]) {width:19cqw;font-size:4.55cqw;}
+#plot {touch-action:none;overflow:hidden;}
+#plot [data-equation] {cursor:grab;}
+
+/* An editable combo field retains the handheld's normal Tab order. */
+#screen #dialog[data-type=regression] {height:100%;}
+#dialog[data-type=regression] .dialog-head {border:none;height:6.85cqw;}
+#dialog[data-type=regression] #dialog-body {padding:3.1cqw 1.2cqw 1.25cqw;flex:1;}
+#dialog #dialog-body [data-panel=regression] {display:flex;flex-direction:column;gap:1.06cqw;min-height:100%;}
+#dialog .reg-field {display:grid;grid-template-columns:37.3cqw 42cqw 7cqw;align-items:center;margin:0;width:86.3cqw;}
+#dialog .reg-field label {display:block;font:4.1cqw/1 var(--type);text-align:right;color:#585858;padding-right:1.7cqw;white-space:nowrap;}
+#dialog .reg-field input:not([type]),#dialog .reg-field select {height:7.35cqw;font-size:4.05cqw;}
+#dialog .reg-field input:not([type]) {border-right:0;}
+#dialog .reg-field select {color:transparent;padding:0;}
+#dialog .reg-field:focus-within :is(input,select):focus {outline:0;}
+#dialog .reg-field:focus-within input,#dialog .reg-field:focus-within select {border-color:#2878c6;}
+#dialog .reg-field:has(input:focus) {position:relative;}
+#dialog .reg-field:has(input:focus)::after {content:'';position:absolute;inset:0 0 0 37.3cqw;border:.6cqw solid #2878c6;pointer-events:none;}
+#dialog [data-panel=regression] .row {margin-top:auto;justify-content:flex-end;gap:1.6cqw;}
+#dialog [data-panel=regression] .row button {min-width:15.5cqw;flex:0 0 auto;font:4.35cqw var(--type);padding:.4cqw 2.2cqw;}
+#plot [data-equation]:active {cursor:grabbing;}
