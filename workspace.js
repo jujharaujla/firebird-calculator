@@ -1,4 +1,5 @@
 import {validUnit} from './units.js';
+import {blankGeometry,readGeometry} from './constructions.js';
 import {readRelations} from './relations.js';
 import {readFit,readModels} from './regression.js';
 import { validRatio, numeric } from './rational.js';
@@ -15,7 +16,7 @@ export function newSheet(title = 'Scratchpad') {
     graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, relations:[], relation:-1, cx:0, cy:0, width:20, height:0,
       stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0,
       relationStart:0, relationStep:1 },
-    geometry: {type: 0, input: ''}, stats: {input:'',y:'',plot:'auto',mean:false,regression:false,residual:false,bins:0}, science: {type: 0, input: ''},
+    geometry:blankGeometry(), stats: {input:'',y:'',plot:'auto',mean:false,regression:false,residual:false,bins:0}, science: {type: 0, input: ''},
     tableStart: -3, tableStep: 1, modified: Date.now(),
     data: {input:'',points:[]}, program: {source:'',output:''},
   };
@@ -23,7 +24,7 @@ export function newSheet(title = 'Scratchpad') {
 export function blankWorkspace() {
   return {
     version: 3, screen: 'home', active: 0, current: 0, documents: [newSheet()], folders: [],
-    settings: { ...settingsFor(), white:true, firebird:false, sound:false, brightness:100 },
+    settings: { ...settingsFor(), white:true, firebird:false, sound:false, brightness:100, pointerSpeed:1 },
   };
 }
 
@@ -73,7 +74,7 @@ export function newBook(title,settings,source) {
     const add=(app,used)=>{ if (used || old.last===app) apps.push(app); };
     add('calculate',old.history.length || old.input);
     add(old.last==='table'?'table':'graph',old.graph.functions.some(Boolean) || old.graph.drafts.some(Boolean) || old.graph.relations?.length);
-    add('geometry',old.geometry.input || old.geometry.type);
+    add('geometry',old.geometry.input || old.geometry.type || old.geometry.points?.length);
     add('sheet',old.sheet.input || Object.keys(old.sheet.cells).length);
     add('stats',old.stats.input);
     add('notes',old.notes);
@@ -180,6 +181,7 @@ export function restore(raw) {
     throw Error('Choose a Firebird workspace backup from this version.');
   }
   result.settings={...settingsFor(raw.settings),white:raw.version===2 || raw.settings?.white!==false,firebird:raw.settings?.firebird===true,sound:raw.settings?.sound===true,
+    pointerSpeed:[.6,1,1.5].includes(raw.settings?.pointerSpeed)?raw.settings.pointerSpeed:1,
     brightness:clamp(Math.round(finite(raw.settings?.brightness,100)/10)*10,40,120)};
   result.active=index(raw.active,raw.documents.length);
   result.current=result.active || index(raw.current,raw.documents.length);
@@ -249,7 +251,7 @@ function readPane(item,named) {
     doc.stats.plot=['dot','box','histogram','scatter','line'].includes(item.stats?.plot)?item.stats.plot:'auto';
     for (const key of ['mean','regression','residual']) doc.stats[key]=item.stats?.[key]===true;
     doc.stats.bins=index(item.stats?.bins,31);
-    doc.geometry.type = index(item.geometry?.type, shapes.length);
+    doc.geometry=readGeometry(item.geometry);
     doc.science.type = index(item.science?.type, conversions.length);
     doc.tableStart = clamp(finite(item.tableStart,-3),-1e12,1e12);
     doc.tableStep = clamp(finite(item.tableStep,1),1e-6,1e8);

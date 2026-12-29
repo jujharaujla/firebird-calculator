@@ -1,5 +1,7 @@
+import {operationIcon} from './menu-symbols.js';
 import { Catalog } from './catalog.js';
 import { Statistics, regressionTable } from './statistics.js';
+import { Geometry } from './geometry.js';
 import { expandStatistics, fitOf, snapshot } from './regression.js';
 import {quantity} from './units.js';
 import { $, icon, escape, notice, download } from './ui.js';
@@ -31,15 +33,6 @@ const vertical = k => k === 'ArrowUp' || k === 'ArrowDown';
 const delta = k => k === 'ArrowUp' || k === 'ArrowLeft' ? -1 : 1;
 const button = (code,label,title='') => `<button data-cmd="${code}" ${title ? `aria-label="${title}" title="${title}"` : ''}>${label}</button>`;
 
-const menuIcons={
-  doc:['save','context','folder','plus','template','restart','settings','user','lock'],
-  menu:['context','template','graph','book','scratch','folder','graph','settings','help'],
-  file:['plus','folder','close','save','save','restart','download','settings','context'],
-};
-const systemIcons={
-  doc:['doc','edit','view','insert','layout','refresh','settings','login'],
-  file:['insert','folder','closeDark','save','saveAs','refresh',null,'settings','rename'],
-};
 const layoutPaths=['','M8 1V15','M1 8H15','M8 1V15 M8 8H15','M8 1V15 M1 8H8',
   'M1 8H15 M8 8V15','M1 8H15 M8 1V8','M1 8H15 M8 1V15'];
 function layoutSymbol(i) {
@@ -54,7 +47,7 @@ function popupHTML(p,depth=0) {
   const body=p.rows.map(([label,cmd,hint,disabled],i)=>{
     const index=p.kind==='apps'?i:-1;
     const symbol=index>=0 ? appIcon(index) : p.kind==='layouts'?layoutSymbol(i):
-      glyph(systemIcons[p.kind]?.[i],menuIcons[p.kind]?.[i]?icon(menuIcons[p.kind][i]):'');
+      operationIcon(p,i);
     const cmdKey=depth?'ancestor:'+depth+':'+i:'option:'+i;
     const key=i<9?i+1:p.kind==='insert'?String.fromCharCode(56+i):'';
     return `<button class="${p.index===i?'highlight':''}" data-cmd="${cmdKey}" ${disabled?'disabled':''}>
@@ -78,6 +71,7 @@ function answerHTML(row,digits,index) {
   return `<span class="ratio" aria-label="${num}/${den}"><span>${pretty(num)}</span><span class="sr-only">/</span><span>${den}</span></span>`;
 }
 export class Calculator {
+  geometry = new Geometry(this);
   statistics = new Statistics(this);
   documents = new Documents(this);
   graphs = new GraphTools(this);
@@ -140,6 +134,7 @@ export class Calculator {
     this.work.screen = page;
     this.graphs.selection=null;
     this.statistics.selected=-1;
+    this.geometry.reset();
     if (page !== 'home' && page !== 'sorter') this.doc.last = page;
     this.cursor = this.input.length;
     this.tape.reset();
@@ -205,6 +200,11 @@ export class Calculator {
     return text;
   }
   insert(text) {
+    if (this.page==='geometry'&&this.doc.geometry.canvas) {
+      this.geometry.stop();
+      this.doc.geometry.canvas=false;
+      this.cursor=this.input.length;
+    }
     if (this.page==='stats' && this.doc.stats.plot!=='auto') {
       this.doc.stats.plot='auto';
       this.statistics.selected=-1;
@@ -488,7 +488,7 @@ export class Calculator {
     }
     if (kind==='menu') kind=({blank:'apps',sorter:'sorter',home:'doc'})[this.page]??'menu';
     const documentMenu=this.documents.menu(kind) ?? (this.page==='graph'?this.graphs.menu(kind):
-      this.page==='stats'?this.statistics.menu(kind):null);
+      this.page==='stats'?this.statistics.menu(kind):this.page==='geometry'?this.geometry.menu(kind):null);
     let rows, title;
     if (documentMenu) ({rows,title}=documentMenu);
     else if (kind === 'menu') {
@@ -498,7 +498,6 @@ export class Calculator {
         calculate:[['Actions','menu:actions'],['Number','menu:number'],['Trigonometry','menu:trig'],['Math templates','menu:template'],
           ['Variables','menu:var'],['Catalog','menu:catalog'],['Angle mode','angle'],['Unit conversion','book:add:science'],['Document Settings…','settings']],
         table:[['Graphs','graph'],['Previous values','prev'],['More values','more'],['Halve step','step-down'],['Double step','step-up']],
-        geometry:[['Shapes','menu:type'],['Clear measurements','clear-entry'],['Document Settings…','settings']],
         science:[['Conversion','menu:type'],['Clear value','clear-entry'],['Document Settings…','settings']],
         sheet:[['Edit cell','edit-cell'],['Statistics for '+columns[state.sheet.col],'column'],['Export CSV','csv'],['Clear sheet…','clear-sheet'],
           ['Name column…','stat:column:'+state.sheet.col],['Statistics','menu:statistics']],
@@ -536,7 +535,7 @@ export class Calculator {
       rows = items.map(s => [s,'text:'+s]);
     }
     const index=kind==='layouts' ? (this.documents.page?.layout??1)-1 : 0;
-    this.popup = {kind,title,rows,index,parent};
+    this.popup = {kind,page:this.page,title,rows,index,parent};
     this.render();
   }
   choose(i) {
@@ -560,6 +559,7 @@ export class Calculator {
   command(cmd) {
     this.error = '';
     if (cmd.startsWith('stat:')) return this.statistics.command(cmd.slice(5));
+    if (cmd.startsWith('geo:')) return this.geometry.command(cmd.slice(4));
     if (cmd.startsWith('catalog:') && this.popup?.kind==='catalog') return this.popup.command(cmd.slice(8));
     if (cmd.startsWith('plot:')) {
       this.#undo=[];
@@ -630,6 +630,8 @@ export class Calculator {
       return this.render();
     }
     if (tile) return this.enqueue(()=>this.launch(+tile.dataset.home));
+    const board=event.target.closest('#geometry');
+    if (board) return this.enqueue(()=>this.geometry.click(event,board));
     const plot = event.target.closest('#plot');
     if (item && (!plot || this.trace===null && !this.graphs.selection))
       return this.enqueue(()=>this.command(item.dataset.cmd));
@@ -732,6 +734,7 @@ export class Calculator {
     }
     if (ctrl && k==='k' && this.work.active) return this.openMenu('panes');
     if (ctrl && k === 'Home') return this.action('power');
+    if (this.page==='geometry' && this.geometry.key(k,ctrl,shift)) return;
     if (ctrl && (k === 'z' || k === 'Escape')) return this.undo();
     if (ctrl && (k === 's' || k === 'scratch')) return this.action(this.book.draft?'name-draft':'save');
     if (ctrl && k === '.') return this.action('capture');
@@ -1001,6 +1004,7 @@ export class Calculator {
     else if (this.page === 'table') content=this.tableHTML();
     else if (this.page === 'sheet') content=this.sheetHTML();
     else if (this.page === 'stats') content=this.statistics.html();
+    else if (this.page === 'geometry') content=this.geometry.html();
     else if (this.page === 'sorter') content=this.documents.sorterHTML();
     else if (this.page === 'blank') content='<button class="blank-page" data-cmd="menu:apps">Press <b>menu</b></button>';
     else if (this.page === 'notes') content='<textarea id="notes" aria-label="Notes" placeholder="Write a note…" maxlength="12000" spellcheck="false"></textarea>';
@@ -1013,6 +1017,7 @@ export class Calculator {
     this.tape.detach();
     display.innerHTML = html;
     if (this.page==='sorter') this.documents.sorting.focus();
+    if (this.page==='geometry') this.geometry.attach();
     if (display.querySelector('.other-graph')) this.documents.drawPreviews();
     if (this.popup?.kind==='catalog') this.popup.scroll();
     const tape = display.querySelector('.tape');

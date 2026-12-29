@@ -1,6 +1,7 @@
 import { $, showError } from './ui.js';
 import { mountKeypad } from './keypad.js';
 import { panelKey, panelKeyboard } from './device-ui.js';
+import { DisplayPointer } from './touchpad.js';
 
 let sound;
 function clickSound() {
@@ -20,6 +21,7 @@ function clickSound() {
 }
 
 export function connectInput(emu) {
+  const pointer=new DisplayPointer(emu);
   const latch = {Control:false,Shift:false};
   let pending = [];
   let heldSelect;
@@ -36,11 +38,13 @@ export function connectInput(emu) {
     pending = [];
   }
   const pad = mountKeypad({
+    pointer,
     personal: () => emu.personal && emu.on && !$('dialog').open,
     move(x,y,contact,down) {
       if (emu.on && emu.personal) emu.machine.send('touch',{x,y,contact,down});
     },
     press(k,id,event) {
+      if (pointer.key(k)) return;
       if ($('dialog').open) {
         if (k === 'Shift' || k === 'Control') {
           latch[k] = !latch[k];
@@ -136,5 +140,5 @@ export function connectInput(emu) {
     if (emu.personal) emu.machine.send('visibility',!document.hidden);
     if (document.hidden && !emu.busy && !emu.importing) emu.save().catch(showError);
   });
-  return () => { clear(); pad.clear(); };
+  return () => { pointer.hide();clear();pad.clear(); };
 }

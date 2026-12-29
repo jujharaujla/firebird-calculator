@@ -27,7 +27,17 @@
 }
 #display .lcd-popup .menu-symbol svg {height:5cqw;width:5cqw;}
 #display .lcd-popup button i { margin-left:auto; font:4.4cqw/1 Arial; padding-left:2.4cqw; }
-#display .lcd-popup.behind {filter:brightness(.92);}
+#display .lcd-popup.behind {filter:brightness(.95);}
+#display .lcd-popup.behind[data-level="0"] {left:.7cqw;transform:none;}
+#display .lcd-popup.behind[data-menu="menu"],
+#display .lcd-popup[data-menu="menu"] ~ .lcd-popup[data-level="1"] {
+  font-size:4.56cqw; letter-spacing:-.025cqw;
+}
+#display .lcd-popup.behind[data-menu="menu"] h3 {font-size:4.5cqw;}
+#display .lcd-popup.behind[data-menu="menu"] button {padding-right:.8cqw;}
+#display .lcd-popup.behind[data-menu="menu"] button i {padding-left:.7cqw;}
+#display .lcd-popup.behind[data-menu="menu"] small,
+#display .lcd-popup[data-menu="menu"] ~ .lcd-popup[data-level="1"] small {width:6cqw;}
 #display .lcd-popup.behind .highlight {background:#8fc0e8;color:black;}
 #display .lcd-popup[data-level="1"] {inset:14cqw 0 auto auto; transform:none; max-height:60.6cqw;}
 #display .lcd-popup[data-level="2"] {inset:auto auto .8cqw 15.6cqw; transform:none; max-width:83cqw;}

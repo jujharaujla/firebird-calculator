@@ -5,6 +5,7 @@ import { currentPage, currentProblem, activeSheet, newBook, newPage, newProblem,
   groupPages, format, clamp, titles, pages } from './workspace.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
 import { previewModels } from './statistics.js';
+import { geometrySVG } from './geometry-view.js';
 
 const apps = [
   ['Calculator','calculate'],['Graphs','graph'],['Geometry','geometry'],
@@ -35,9 +36,11 @@ function smallGrid(sheet) {
   }).join('');
   return `<span class="tiny-sheet"><b></b><b>A</b><b>B</b><b>C</b>${cells}</span>`;
 }
-function preview(pane,index=0) {
+function preview(pane,index=0,settings={}) {
   const {last,history}=pane;
   if (last==='blank') return '<em>Press menu</em>';
+  if (last==='geometry'&&pane.geometry.canvas)
+    return `<span class="other-graph geometry-preview">${geometrySVG(pane.geometry,settings)}</span>`;
   if (last==='stats' && pane.stats.input && pane.stats.plot!=='auto')
     return `<span class="other-graph" data-graph-pane="${index}"></span>`;
   if (last==='graph' || last==='table') {
@@ -311,7 +314,7 @@ export class Documents {
     if (!page || page.layout===1 || this.sorter || this.calc.page==='home') return html;
     return grid(page,page.panes.map((pane,i)=>{
       if (i===page.active) return `<section ${piece(page,pane,i)}>${html}</section>`;
-      return `<button ${piece(page,pane,i)} data-cmd="book:panes:${i}" aria-label="Switch to pane ${i+1}, ${appTitle(pane.last)}"><span>${preview(pane,i)}</span></button>`;
+      return `<button ${piece(page,pane,i)} data-cmd="book:panes:${i}" aria-label="Switch to pane ${i+1}, ${appTitle(pane.last)}"><span>${preview(pane,i,this.calc.settings)}</span></button>`;
     }).join(''),'split');
   }
   stopPreviews() {
@@ -354,7 +357,7 @@ export class Documents {
   sorterHTML() {
     return this.sorting.html((page,i,j)=>{
       const text=pageName(i,j)+' '+appTitle(page.panes[page.active].last);
-      const body=grid(page,page.panes.map((pane,k)=>`<span ${piece(page,pane,k)}>${preview(pane,k)}</span>`).join(''),'thumbnail');
+      const body=grid(page,page.panes.map((pane,k)=>`<span ${piece(page,pane,k)}>${preview(pane,k,this.calc.settings)}</span>`).join(''),'thumbnail');
       return {text,body};
     });
   }

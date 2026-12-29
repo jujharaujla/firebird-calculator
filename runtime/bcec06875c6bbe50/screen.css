@@ -1013,6 +1013,12 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 .app-bar[data-app=graph],.app-bar[data-app=geometry],.app-bar[data-app=table] { --accent-line:#279bc7; }
 .app-bar[data-app=sheet] { --accent-line:#00a699; }
 .app-bar[data-app=stats] { --accent-line:#b14a8a; }
+#screen #lcd-pointer {
+  position:absolute; pointer-events:none; width:4.7cqw; height:5.95cqw;
+  z-index:30; transform:translate(-7%,-6%); overflow:visible;
+}
+#screen [data-pointer]:not(#geometry) {outline:.48cqw dotted #185ebe;outline-offset:-.4cqw;}
+#screen [data-pointer].highlight {outline-color:white;}
 .app-bar[data-app=notes] { --accent-line:#e39225; }
 .app-bar[data-app=data] { --accent-line:#8abd17; }
 .app-bar.scratch {background:#dedede;color:#111;--accent-line:#b8b8b8; padding-left:4cqw;}
@@ -1085,6 +1091,19 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 .history .ratio { display:inline-flex; flex-direction:column; align-items:stretch; font-size:.9em; }
 .history .ratio > span { text-align:center; padding:.35cqw 1cqw; }
 .history .ratio > span:first-child { border-bottom:.35cqw solid; }
+#display .regression-history > span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:4.65cqw;width:100%;margin:0;}
+.regression-history output {width:90%;padding:1.35cqw 1.8cqw .85cqw .2cqw;margin-right:1.6cqw;}
+.regression-matrix {
+  display:grid; grid-template-columns:24% 1fr; gap:0 .8cqw; text-align:center;
+  border-inline:.34cqw solid; padding:.5cqw 1cqw; font:4.35cqw/1.36 var(--math);
+  background:linear-gradient(currentColor,currentColor) top left/1cqw .34cqw no-repeat,
+    linear-gradient(currentColor,currentColor) bottom left/1cqw .34cqw no-repeat,
+    linear-gradient(currentColor,currentColor) top right/1cqw .34cqw no-repeat,
+    linear-gradient(currentColor,currentColor) bottom right/1cqw .34cqw no-repeat;
+}
+.regression-matrix > span[data-cmd]:hover {background:#e3efff;color:#000;}
+.regression-matrix > span {overflow-wrap:anywhere;}
+.regression-matrix > span:nth-child(2) {font-size:4cqw;}
 .entry {
   position: relative; color: #12171d; background: white;
   min-height:9cqw; padding:0 1.5cqw; flex: none;
@@ -1136,6 +1155,7 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 .linked-table { display:flex; flex-direction:column; min-width:0; width:50%; border:.4cqw solid #009f8c; }
 .linked-table .table-view {flex:1; background:#f3f3f3; min-height:0;}
 .linked-table .table-view td,.linked-table .table-view th { white-space:nowrap; min-width:18cqw; }
+.linked-table .table-view .coord-table :is(td,th) {min-width:0;font-size:3.75cqw;}
 #display .linked-table .table-actions {height:7cqw;justify-content:end;}
 #display .linked-table .table-actions button {width:9cqw;font-size:4.6cqw;}
 .bounds-overlay {position:absolute;inset:0;pointer-events:none;}
@@ -1176,6 +1196,29 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 .tool-view { display:flex; flex-direction:column; height:calc(100% - 8.44cqw); }
 #display .tool-view > button { background:#e8f3fe; color:#174980; padding:1.5cqw 3cqw; font-size:4.9cqw; justify-content: space-between; }
 .tool-view .entry { border-bottom:.4cqw solid #a9bbc9; }
+.statistics-view {display:grid;grid-template-columns:8.7cqw 1fr;grid-template-rows:minmax(0,1fr) 9.5cqw;height:calc(100% - 8.44cqw);position:relative;}
+.geo-view {height:calc(100% - 8.44cqw);position:relative;overflow:hidden;}
+.split .geo-view {height:100%;}
+#geometry,#geometry svg {height:100%;width:100%;overflow:hidden;touch-action:none;display:block;}
+#geometry {cursor:crosshair;}
+#geometry [data-point], #geometry [data-object] {cursor:grab;}
+#geometry [data-scale] {cursor:pointer;}
+#geometry [data-point]:hover {fill:#c1241e;}
+#display .geo-tool {position:absolute;top:.6cqw;left:.6cqw;font:4cqw/1.1 var(--type);background:#fff;border:.3cqw solid #383838;padding:.6cqw 1.1cqw;max-width:80%;}
+.geometry-preview svg {pointer-events:none;}
+.split .statistics-view {height:100%;}
+#display .statistics-view :is(.horizontal-axis,.vertical-axis) {
+  background:#ececec;font:4.25cqw/1 var(--type);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  padding:.4cqw;color:#292929;
+}
+#display .statistics-view .vertical-axis {writing-mode:vertical-rl;transform:rotate(180deg);grid-area:1/1;}
+#display .statistics-view .horizontal-axis {grid-area:2/2;}
+#display .statistics-view button:is(:hover,:focus-visible) {background:#d0e3f6;box-shadow:inset 0 0 0 .3cqw #226fae;}
+#stats-chart {grid-area:1/2;min-width:0;min-height:0;}
+#stats-chart :is(p,span) {font:4.8cqw var(--type);padding:3cqw;}
+#stats-chart svg,.other-graph svg {height:100%;width:100%;display:block;}
+#stats-chart [data-mark] {cursor:crosshair;}
+#stats-chart [data-mark]:hover {fill:#bf0d21;}
 #tool-results { padding:1cqw 3cqw; overflow-y:auto; scrollbar-width:thin; }
 #tool-results div { display:flex; justify-content:space-between; gap:1cqw; line-height:8.3cqw; font-size:4.65cqw; }
 #tool-results strong { color:#064698; font-weight:500; }
@@ -1266,7 +1309,17 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 }
 #display .lcd-popup .menu-symbol svg {height:5cqw;width:5cqw;}
 #display .lcd-popup button i { margin-left:auto; font:4.4cqw/1 Arial; padding-left:2.4cqw; }
-#display .lcd-popup.behind {filter:brightness(.92);}
+#display .lcd-popup.behind {filter:brightness(.95);}
+#display .lcd-popup.behind[data-level="0"] {left:.7cqw;transform:none;}
+#display .lcd-popup.behind[data-menu="menu"],
+#display .lcd-popup[data-menu="menu"] ~ .lcd-popup[data-level="1"] {
+  font-size:4.56cqw; letter-spacing:-.025cqw;
+}
+#display .lcd-popup.behind[data-menu="menu"] h3 {font-size:4.5cqw;}
+#display .lcd-popup.behind[data-menu="menu"] button {padding-right:.8cqw;}
+#display .lcd-popup.behind[data-menu="menu"] button i {padding-left:.7cqw;}
+#display .lcd-popup.behind[data-menu="menu"] small,
+#display .lcd-popup[data-menu="menu"] ~ .lcd-popup[data-level="1"] small {width:6cqw;}
 #display .lcd-popup.behind .highlight {background:#8fc0e8;color:black;}
 #display .lcd-popup[data-level="1"] {inset:14cqw 0 auto auto; transform:none; max-height:60.6cqw;}
 #display .lcd-popup[data-level="2"] {inset:auto auto .8cqw 15.6cqw; transform:none; max-width:83cqw;}
@@ -1683,3 +1736,50 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
 #dialog .filename input {width:49cqw;height:8.6cqw;}
 #dialog [data-panel=save-as] .file-actions {height:8cqw;}
 #dialog [data-panel=save-as] .file-actions button {min-width:17cqw;}
+
+/* Equation coefficients occupy the entry area at the foot of the graph. */
+#screen #dialog[data-type=equation] {
+  inset:auto .6cqw .6cqw; width:auto; margin:0;
+  border:.32cqw solid #1a1a1a; box-shadow:0 -.5cqw .4cqw #0002;
+}
+#dialog[data-type=equation] .dialog-head {height:6.8cqw;}
+#screen:has(#dialog[open][data-type=equation]) :is(.graph-input,.graph-actions) {visibility:hidden;}
+#dialog[data-type=equation] #dialog-body {padding:1.3cqw 1.65cqw;}
+#dialog [data-panel=equation] .row {margin-top:.8cqw;padding:.7cqw 0 0;justify-content:flex-end;}
+#dialog [data-panel=equation] #eq-delete {margin-right:auto;}
+#dialog .eq-expression,#dialog .eq-parameters > div {
+  color:#111; font:5.3cqw/1.14 var(--math); text-align:center;white-space:nowrap;
+}
+#dialog .eq-expression input:not([type]),#dialog .eq-parameters > div input:not([type]) {
+  display:inline-block; vertical-align:baseline; text-align:center;
+  width:12.5cqw; font:5cqw/1 var(--math); height:7.9cqw; padding:0 .35cqw;
+  border:.32cqw dashed #444; color:#111;
+}
+#dialog .eq-expression input:focus,#dialog .eq-parameters input:focus {background:#e4f0fc;}
+#dialog .eq-ratio {display:inline-flex;flex-direction:column;vertical-align:middle;}
+#dialog .eq-ratio > span {padding:.68cqw 1cqw;}
+#dialog .eq-ratio > span:first-child {border-bottom:.35cqw solid;}
+#dialog .eq-parameters {display:grid;gap:1.6cqw;}
+#dialog .eq-parameters label {font:5.3cqw/1 var(--math);display:grid;grid-template-columns:18cqw 1fr;align-items:center;}
+#dialog .eq-parameters label input:not([type]) {font:5.15cqw/1 var(--math);}
+#dialog .eq-parameters > div input:not([type]) {width:19cqw;font-size:4.55cqw;}
+#plot {touch-action:none;overflow:hidden;}
+#plot [data-equation] {cursor:grab;}
+
+/* An editable combo field retains the handheld's normal Tab order. */
+#screen #dialog[data-type=regression] {height:100%;}
+#dialog[data-type=regression] .dialog-head {border:none;height:6.85cqw;}
+#dialog[data-type=regression] #dialog-body {padding:3.1cqw 1.2cqw 1.25cqw;flex:1;}
+#dialog #dialog-body [data-panel=regression] {display:flex;flex-direction:column;gap:1.06cqw;min-height:100%;}
+#dialog .reg-field {display:grid;grid-template-columns:37.3cqw 42cqw 7cqw;align-items:center;margin:0;width:86.3cqw;}
+#dialog .reg-field label {display:block;font:4.1cqw/1 var(--type);text-align:right;color:#585858;padding-right:1.7cqw;white-space:nowrap;}
+#dialog .reg-field input:not([type]),#dialog .reg-field select {height:7.35cqw;font-size:4.05cqw;}
+#dialog .reg-field input:not([type]) {border-right:0;}
+#dialog .reg-field select {color:transparent;padding:0;}
+#dialog .reg-field:focus-within :is(input,select):focus {outline:0;}
+#dialog .reg-field:focus-within input,#dialog .reg-field:focus-within select {border-color:#2878c6;}
+#dialog .reg-field:has(input:focus) {position:relative;}
+#dialog .reg-field:has(input:focus)::after {content:'';position:absolute;inset:0 0 0 37.3cqw;border:.6cqw solid #2878c6;pointer-events:none;}
+#dialog [data-panel=regression] .row {margin-top:auto;justify-content:flex-end;gap:1.6cqw;}
+#dialog [data-panel=regression] .row button {min-width:15.5cqw;flex:0 0 auto;font:4.35cqw var(--type);padding:.4cqw 2.2cqw;}
+#plot [data-equation]:active {cursor:grabbing;}

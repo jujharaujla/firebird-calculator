@@ -247,13 +247,14 @@ export class Panels {
         ${hasSkin()?`<option value="original" ${usingSkin()?'selected':''}>${artworkLabel()}</option>`:''}</select></label>
       ${hasMacSkin()?themeField(macTheme()):''}
       <label>Brightness<select name="brightness">${Array.from({length:9},(_,i)=>40+10*i).map(n=>`<option value="${n}" ${n===device.brightness?'selected':''}>${n}%</option>`).join('')}</select></label>
+      <label>Pointer speed<select name="pointerSpeed">${[[.6,'Slow'],[1,'Normal'],[1.5,'Fast']].map(([n,label])=>`<option value="${n}" ${n===device.pointerSpeed?'selected':''}>${label}</option>`).join('')}</select></label>
       ${check('sound','Key click',device.sound?'checked':'')}
       <div class="row">${btn('status','Status','link')}${btn('firmware','Firmware','link')}${submit('OK')}${btn('cancel','Cancel')}</div>
       </form>`,async data=>{
         await toggleSkin(emu.storage,data.get('face')==='original',data.has('theme')?+data.get('theme'):undefined);
         const face=data.get('face');
         Object.assign(device,{white:['original','firebird'].includes(face)?device.white:face==='white',
-          firebird:face==='firebird',sound:data.has('sound'),brightness:+data.get('brightness')});
+          firebird:face==='firebird',sound:data.has('sound'),brightness:+data.get('brightness'),pointerSpeed:+data.get('pointerSpeed')});
         await emu.changed();
         emu.applyDevice();
         close();
@@ -581,9 +582,10 @@ export class Panels {
         <div><h3>Equations</h3><p>Use <strong>menu → 3</strong> for lines, conics, parametric or polar curves. Choose Equation → Circle and fill in the center and radius. Drag the circle, or use Ctrl+G to edit its values. In Trace use Up or Down to change curves.</p></div>
         <div><h3>Analyze a curve</h3><p>Use <strong>menu → 6</strong>, then move with the arrows and Enter to set bounds. The small graph icon also lets you enter bounds to estimate a zero, extremum, intersection, derivative or integral. Use a continuous interval and verify results. Esc clears the marker.</p></div>
         <div><h3>Lists &amp; Spreadsheet</h3><p>Tap the grid tile on Home. Enter numbers in A1 and A2. In B1, try <strong>=sum(A1:A2)</strong>. Tap the cell name to edit, Enter to save, or Esc to discard an edit. Menu opens column statistics and CSV export.</p></div>
+        <div><h3>Geometry</h3><p>Choose <strong>menu → 5 → 2</strong> and place three vertices. For area, choose <strong>menu → 6 → 2</strong> and select the triangle. Drag a corner or select one with Tab, press Ctrl+Enter, move it with the arrows and press Enter.</p></div>
         <div><h3>Data &amp; Statistics</h3><p>Tap column headers to name two lists. Insert Data &amp; Statistics in the same problem. Tap the bottom axis, then the left axis to plot the lists. Choose <strong>menu → Analyze → Regression</strong> for a fitted line.</p></div>
         <div><h3>Linear regression</h3><p>Open Catalog in Calculator. Turn Wizards On and choose <strong>LinRegMx</strong>. Try X List {1,2,3} and Y List {5,8,11}. Save to f1, choose OK and press Enter. Try f1(6) for 20. Tap a coefficient to reuse it.</p></div>
-        <div><h3>Use the keys</h3><p>Press ctrl once, then the key under a blue label. For √, press ctrl then x². Use the touchpad arrows and center key to select menu items.</p></div>
+        <div><h3>Use the keys</h3><p>Press ctrl once, then the key under a blue label. For √, press ctrl then x². Slide across the center touchpad to move the pointer. Tap the center or press Enter to select. Esc hides the pointer. Handheld Setup adjusts the pointer speed.</p></div>
         <div><h3>Firebird for Mac</h3><p>In Home → Settings → Handheld Setup, choose the Firebird for Mac faceplate to use the original Qt keypad. Your calculations and documents stay open.</p></div>
         <div><h3>Mac software</h3><p>Choose Mac software in the model menu. Select an authorized Premium Teacher 6.4.0.74 disk image or package, then choose a model. The desktop drawings and references load locally. Use Original OS update for the handheld package included with the app.</p></div>
         <div><h3>Catalog</h3><p>Press F5 and a number from 1 to 6. Jump with a letter, use Tab to highlight help or Wizards On, and press Enter. For unit conversions, choose tab 3 and Conversion Assistant.</p></div>

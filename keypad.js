@@ -65,7 +65,7 @@ const aliases = {Delete:'Backspace', F1:'Home', F2:'scratch', F3:'doc', F4:'menu
   F6:'var', 'π':'pi', '×':'*', '÷':'/', '−':'-', '√':'sqrt'};
 const navigation = { ArrowUp:[.5,.05], ArrowDown:[.5,.95], ArrowLeft:[.05,.5], ArrowRight:[.95,.5], select:[.5,.5] };
 
-export function mountKeypad({ press, release, move, personal }) {
+export function mountKeypad({ press, release, move, personal, pointer }) {
   const panel = $('keypad');
   panel.innerHTML = renderKeypad();
   const elements = new Map([...panel.querySelectorAll('[data-key]')].map(b => [b.dataset.key, b]));
@@ -106,6 +106,10 @@ export function mountKeypad({ press, release, move, personal }) {
     else releases.set(k, setTimeout(end, delay));
   }
   function clear() {
+    if (slide) {
+      pad.querySelector('.select')?.classList.remove('pressed');
+      slide=null;
+    }
     for (const ref of held.keys()) up(ref, true);
     for (const [k, timeout] of releases) {
       clearTimeout(timeout);
@@ -115,7 +119,7 @@ export function mountKeypad({ press, release, move, personal }) {
     releases.clear();
     if (personal()) move(.5, .5, false, false);
   }
-  let drag;
+  let drag,slide;
   const pad = panel.querySelector('.pad');
   function point(event) {
     const bounds = pad.getBoundingClientRect();
@@ -135,9 +139,29 @@ export function mountKeypad({ press, release, move, personal }) {
       btn?.classList.add('pressed');
       return;
     }
+    // Defer a centre click until lift-off, so sliding over the pad cannot
+    // activate the highlighted option. Keep press-and-hold in Page Sorter.
+    if (pad.contains(event.target) && (!btn||btn.dataset.key==='select') && pointer?.enabled &&
+        (!document.querySelector('.page-sorter') || pointer.visible || $('dialog').open)) {
+      if (slide) return;
+      const [x,y]=point(event);
+      slide={id:event.pointerId,x,y,moved:false,event};
+      pad.querySelector('.select').classList.add('pressed');
+      return;
+    }
     down(event.pointerId, btn?.dataset.key ?? 'select', event);
   });
   panel.addEventListener('pointermove', event => {
+    if (slide?.id===event.pointerId) {
+      const [x,y]=point(event);
+      const dx=x-slide.x,dy=y-slide.y;
+      if (slide.moved||Math.hypot(dx,dy)>.035) {
+        slide.moved=true;
+        slide.x=x;slide.y=y;
+        pointer.move(dx*320,dy*240);
+      }
+      return;
+    }
     if (drag?.ref !== event.pointerId) return;
     const [x,y] = point(event);
     if (Math.hypot(x-drag.x, y-drag.y) > .04) {
@@ -147,6 +171,13 @@ export function mountKeypad({ press, release, move, personal }) {
     }
   });
   function pointerUp(event) {
+    if (slide?.id===event.pointerId) {
+      const {moved,event:start}=slide;
+      slide=null;
+      pad.querySelector('.select').classList.remove('pressed');
+      if (!moved && event.type==='pointerup' && pointer.enabled && !personal())
+        down(event.pointerId,'select',start);
+    }
     up(event.pointerId);
     if (drag?.ref !== event.pointerId) return;
     const {x,y,moved,timer} = drag;
@@ -176,7 +207,7 @@ export function mountKeypad({ press, release, move, personal }) {
     const shortcut=inNotes && (event.ctrlKey && ['s','i','n','o','w','4','6','k','Tab','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) ||
       /^F[1-6]$/.test(event.key));
     if (!shortcut && event.target.matches('input,textarea,select,[contenteditable]')) return;
-    if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.catalog,.compact-catalog,.math-field,#grid,#plot,.page-sorter')) return;
+    if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.catalog,.compact-catalog,.math-field,#grid,#plot,#geometry,#stats-chart,.page-sorter')) return;
     if (event.target.matches('button,a') && (event.key === 'Enter' || event.key === ' ')) return;
     const k = aliases[event.key] ?? (event.key.length === 1 ? event.key.toLowerCase() : event.key);
     if (!elements.has(k) && !['!','%','_','<','>','?',':','"','[',']','{','}','sqrt'].includes(k)) return;

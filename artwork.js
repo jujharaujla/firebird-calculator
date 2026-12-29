@@ -14,6 +14,12 @@ const symbols={
   layout:67,refresh:61,settings:62,login:63,save:83,saveAs:87,
   rename:53,trash:65,pencil:58,book:176,math:175,units:199,
   toolbox:184,symbols:244,templates:245,copy:125,dictionary:177,wizard:202,
+  zoom:15,axis:1,undo:164,curve:137,trace:129,analyze:124,text:117,angle:119,angleBisector:118,
+  directed:118,area:121,circle:123,erase:127,translate:128,grid:130,hyperbola:131,
+  length:133,line:134,slope:138,midpoint:139,parallel:140,bisector:141,perpendicular:142,point:143,
+  pointer:144,intersect:145,onPoint:146,polygon:148,ray:149,rectangle:150,reflect:152,
+  symmetry:153,regular:154,rotate:155,scatter:156,segment:157,dilate:159,table:160,
+  tangent:161,triangle:163,vector:165,radius:167,variable:173,integral:174,histogram:354,
 };
 const keys={
   SPACE:' ',RETURN:'Return',COMMA:',',FLAGPOPUP:'flag',PUNCTUATIONPOPUP:'symbols',
