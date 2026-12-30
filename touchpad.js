@@ -62,6 +62,7 @@ export class DisplayPointer {
     this.cursor.removeAttribute('hidden');
     const {node,clientX,clientY}=this.location();
     const canvas=node?.closest('#geometry');
+    node?.closest('#plot')?.onpointermove?.({clientX,clientY});
     if (canvas&&this.emu.calc.geometry.tool) canvas.onpointermove?.({clientX,clientY});
     let target=canvas||node?.closest('button,input,select,a,[data-cmd],[data-home],textarea');
     if (target?.dataset.home!=null && !this.emu.calc.popup && this.emu.calc.selected!==+target.dataset.home) {

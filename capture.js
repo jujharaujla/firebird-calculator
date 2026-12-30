@@ -31,7 +31,7 @@ function cloneScreen(root) {
   return result;
 }
 
-export async function capture(personal) {
+export async function screenImage(personal) {
   const canvas = document.createElement('canvas');
   canvas.width = personal ? 320 : 960;
   canvas.height = personal ? 240 : 720;
@@ -47,5 +47,8 @@ export async function capture(personal) {
   }
   const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
   if (!blob) throw Error('Screenshot unavailable in this browser.');
-  download(blob,'Firebird-screen.png','image/png');
+  return blob;
+}
+export async function capture(personal) {
+  download(await screenImage(personal),'Firebird-screen.png','image/png');
 }

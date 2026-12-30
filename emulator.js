@@ -4,6 +4,7 @@ import { Machine } from './machine.js';
 import { validatePair, validateDocument } from './engine.js';
 import { readUpdate } from './updates.js';
 import { blankWorkspace, restore } from './workspace.js';
+import { addCopies, keepDraft, clearDraft } from './recovery.js';
 import { Calculator } from './calculator.js';
 import { prepareArtwork, useArtwork, showFirebird } from './artwork.js';
 
@@ -12,11 +13,21 @@ export function modelName(product) {
     28:'CX II CAS',29:'CX II',30:'CX II-T'})[product >> 4] || 'Custom';
 }
 
-export function saveStatus(label, bad = false) {
+export function saveStatus(label, bad = false, detail = '') {
   $('save-state').textContent = label;
   $('save').toggleAttribute('data-bad',bad);
   $('save-icon').innerHTML = icon(bad ? 'warning' : 'saved');
   $('save').title = label + ' · Save now';
+  // Keep the prominent warning through retries. Only a completed write
+  // can dismiss it. The small toolbar status is hidden at phone widths.
+  if (bad) {
+    const temporary = label === 'Temporary session';
+    $('save-head').textContent = temporary ? 'Temporary session' : label==='Offline' ? 'Calculator offline' : 'Changes unsaved';
+    $('save-detail').textContent = detail || (temporary ?
+      'Local saves unavailable. Export before closing.' : 'Export a backup before leaving.');
+    $('save-alert').hidden = false;
+  } else if (label === 'Saved locally') $('save-alert').hidden = true;
+  document.body.classList.toggle('save-warning',!$('save-alert').hidden);
 }
 
 export class Emulator {
@@ -36,6 +47,10 @@ export class Emulator {
 
   constructor(storage, action) {
     this.storage = storage;
+    storage.onDisconnect = () => {
+      // Do not make this workspace eligible for Guest auto-recovery.
+      saveStatus('Unsaved',true,'Storage disconnected. Export a backup before closing.');
+    };
     this.action = action;
     this.useWork(this.work);
   }
@@ -58,6 +73,14 @@ export class Emulator {
   }
   changed() {
     ++this.#version;
+    if (this.temporary) {
+      const ok=keepDraft(this.work);
+      if (ok!==this.canRecover) {
+        this.canRecover=ok;
+        saveStatus('Temporary session',true,ok?this.temporary:'Export before closing or reloading this tab.');
+      }
+      return;
+    }
     if (!this.storage.available) return;
     if (this.#pending) return this.#tail;
     if ($('save-state').textContent !== 'Saving…') saveStatus('Saving…');
@@ -83,6 +106,31 @@ export class Emulator {
     await this.#tail.catch(()=>{});
     await this.#write();
     await this.#flashSave;
+  }
+  async recoverGuest() {
+    if (!this.temporary || this.busy || this.storage.available || this.personal)
+      throw Error('Export this workspace to keep a copy.');
+    this.busy=true;
+    let work,kit;
+    try {
+      await this.storage.init({guestOnly:true});
+      const stored=await this.storage.get('workspace');
+      const saved=stored?restore(stored):blankWorkspace();
+      kit=await this.storage.get('kit');
+      work=addCopies(saved,this.work);
+      await this.storage.save({workspace:work});
+    } catch (error) {
+      this.storage.close();
+      if (error.message?.startsWith('Another tab'))
+        throw Error('Close the other calculator tab first, then retry. Your work stays here.');
+      throw error;
+    } finally { this.busy=false; }
+    clearDraft();
+    this.temporary=null;
+    this.kit=kit;
+    this.#version=this.#saved=0;
+    this.useWork(work);
+    saveStatus('Saved locally');
   }
   async loadProfile() {
     const [kit,stored,mode] = await Promise.all(['kit','workspace','mode'].map(key=>this.storage.get(key)));
@@ -195,7 +243,9 @@ export class Emulator {
       document.body.classList.toggle('personal',personal);
       document.body.classList.remove('off');
       document.body.classList.add('ready');
-      saveStatus(this.storage.available ? 'Saved locally' : 'Temporary session',!this.storage.available);
+      if (this.storage.available) {
+        if (this.#saved===this.#version) saveStatus('Saved locally');
+      } else if (this.temporary) saveStatus('Temporary session',true,this.temporary);
     } catch (error) {
       next?.close();
       if (!this.on) this.fault(error.message);
@@ -228,11 +278,13 @@ export class Emulator {
 
   async save() {
     if (this.importing) throw Error('Wait for the transfer to finish first.');
-    await this.flush();
-    if (this.storage.available) {
-      await this.saveFirmware(true);
-      saveStatus('Saved locally');
-    }
+    try {
+      await this.flush();
+      if (this.storage.available) {
+        await this.saveFirmware(true);
+        saveStatus('Saved locally');
+      }
+    } catch (error) { saveStatus('Unsaved',true); throw error; }
   }
   async power() {
     if (!this.on) return this.start(this.personal && this.kit ? 'saved' : 'builtin');

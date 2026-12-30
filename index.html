@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-release="175aa1fe3bfd64b0">
+<html lang="en" data-release="4103a91f956fe890">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,8 +12,8 @@
   <link rel="preload" href="./assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="apple-touch-icon" href="./assets/app-192.png">
   <link rel="icon" href="./assets/firebird.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./runtime/1bd2dba3ee7bb235/screen.css" integrity="sha256-ZoGPa+HPtTpyV4DoPZJKrlYcprvsXLUsW18FuC1WkUk=">
-  <script type="module" src="./runtime/1bd2dba3ee7bb235/app.js" integrity="sha256-+oVsNAV/dcpXJXSmv4bQPznAn/d9QSXT5EvgrQ6SFIQ="></script>
+  <link rel="stylesheet" href="./runtime/d4ee5816817f3a58/screen.css" integrity="sha256-YeQEEVqCPqjhxopMF666oKBCEVwjFvgPxO5uPrcxZ4I=">
+  <script type="module" src="./runtime/d4ee5816817f3a58/app.js" integrity="sha256-QuT3MhcCj30cC3WhfHPhfX/75LPu3a2xdbbUrjZ9dco="></script>
 </head>
 <body class="white">
   <header class="topbar">
@@ -27,10 +27,16 @@
         <i id="save-icon" data-icon="saved"></i><span id="save-state" role="status">Starting…</span>
       </button>
       <span class="divider"></span>
+      <button type="button" id="unlink" class="quiet" data-action="unpair-controller" title="Disconnect controller" aria-label="Disconnect controller" hidden><i data-icon="keyboard"></i><span>Disconnect</span></button>
       <button class="quiet icon-button" data-action="shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><i data-icon="keyboard"></i></button>
       <button id="profile" class="primary" data-action="profile"><i data-icon="user"></i><span>Sign in</span></button>
     </div>
   </header>
+  <div id="save-alert" hidden>
+    <i data-icon="warning"></i>
+    <div role="alert"><strong id="save-head"></strong><span id="save-detail"></span></div>
+    <button type="button" data-action="save-options">Save options <i data-icon="arrow"></i></button>
+  </div>
 
   <main id="workspace">
     <h1 class="sr-only">Firebird graphing calculator</h1>
@@ -40,7 +46,7 @@
           <div class="display-frame">
             <div class="badge" aria-hidden="true">
               <div>TI-<em><i>n</i>spire</em> <b>CX Ⅱ</b></div>
-              <small>Texas Instruments</small>
+              <small>Firebird</small>
             </div>
             <section id="screen" aria-label="Calculator screen" tabindex="0">
               <div id="display"><div class="startup"><img src="./assets/firebird.svg" alt="">Starting Firebird…</div></div>

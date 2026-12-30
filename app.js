@@ -1,8 +1,10 @@
 import { $, layout, close, insertIcons, notice, showError } from './ui.js';
 import { Storage, cookie } from './storage.js';
+import { readDraft } from './recovery.js';
 import { Emulator, saveStatus } from './emulator.js';
 import { Panels, confirm } from './panels.js';
 import { connectInput } from './input.js';
+import { Controller } from './controller.js';
 import { capture } from './capture.js';
 import { emptySheet } from './sheet.js';
 import { hasMacSkin, toggleSkin } from './artwork.js';
@@ -13,8 +15,10 @@ const emu = new Emulator(storage, action);
 const panels = new Panels(emu);
 const release = connectInput(emu);
 let initialized = false;
+let controller;
 const landscape = window.matchMedia('(min-width:560px) and (max-height:500px)');
-const syncLayout = () => layout(cookie.get('view') === 'large' || landscape.matches);
+const syncLayout = () => layout(controller?.view==='desk' || controller?.view!=='lcd' &&
+  (cookie.get('view') === 'large' || landscape.matches));
 landscape.addEventListener('change',syncLayout);
 
 async function activate(mode) {
@@ -68,6 +72,8 @@ async function run(cmd) {
           await emu.save();
           location.reload();
         });
+    case 'pair-controller': return controller?.open();
+    case 'unpair-controller': return controller?.disconnect();
     case 'shortcuts': return panels.shortcuts();
     case 'help': return panels.help();
     case 'profile': return panels.profile();
@@ -79,10 +85,13 @@ async function run(cmd) {
       close();
       notice('Signed out. Guest workspace reopened.');
       break;
-    case 'storage': return panels.storagePanel();
+    case 'storage': case 'save-options': return panels.storagePanel();
+    case 'recover-guest': return panels.recoverGuest();
     case 'erase': return panels.erase();
     case 'export': return panels.export();
-    case 'restore': return $('backup').click();
+    case 'add-copies': case 'restore':
+      $('backup').dataset.mode=cmd;
+      return $('backup').click();
     case 'persist': {
       const granted = await navigator.storage?.persist?.();
       if (!granted) throw Error('The browser did not grant persistent storage. Export a backup to keep your work.');
@@ -205,16 +214,22 @@ $('dialog').addEventListener('click',event => {
 });
 
 async function start() {
+  const draft=readDraft();
   try {
     syncLayout();
-    await storage.init();
+    if (draft) emu.temporary='Reopened this tab’s draft. Export or save to Guest.';
+    else await storage.init();
   } catch (error) {
     storage.close();
-    notice(error.message?.startsWith('Another tab') ? error.message :
-      'Local storage unavailable. This session is temporary. Export your work before leaving.',true);
+    emu.temporary=error.message?.startsWith('Another tab') ?
+      'Another tab has local saves open. Save here before closing.' :
+      'Local saves unavailable. Export before closing.';
   }
   try {
-    try { await emu.loadProfile(); }
+    try {
+      await emu.loadProfile();
+      if (draft) emu.useWork(draft);
+    }
     catch (error) {
       if (!storage.signedIn) throw error;
       // A damaged remembered session must not lock its owner out of Guest.
@@ -225,8 +240,8 @@ async function start() {
   } catch {
     // Never overwrite a damaged or inaccessible profile with an empty workspace.
     storage.close();
+    emu.temporary='Saved work unavailable. Export this tab before closing.';
     await emu.loadProfile();
-    notice('Saved calculator unavailable. Running in a temporary session.',true);
   }
   const view=new URLSearchParams(location.search).get('view');
   if (['mac','firebird','handheld'].includes(view)) {
@@ -247,6 +262,8 @@ async function start() {
     }
   }
   initialized = true;
+  controller=new Controller(emu);
+  controller.initialLayout=syncLayout;
   setInterval(()=>{
     if (emu.on && emu.personal && !emu.busy && !emu.importing && !document.hidden) {
       emu.saveFirmware().catch(showError);

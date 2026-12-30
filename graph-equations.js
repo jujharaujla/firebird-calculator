@@ -138,7 +138,7 @@ export class Equations {
     catch (error) { node.textContent=error.message;return; }
     if (!node.isConnected || g!==this.g) return;
     const plot=$('plot');
-    const aspect=plot?.clientWidth ? plot.clientHeight/plot.clientWidth : 213/320;
+    const aspect=plot?.clientWidth ? plot.clientHeight/plot.clientWidth/(g.split?2:1) : 213/320;
     const frame={...g,height:g.height||g.width*aspect};
     const {rows,start,stride,count}=coordinateRows(row,g,frame);
     if (cmd) {
@@ -194,7 +194,7 @@ export class Equations {
           moving=true;
           plot.setPointerCapture(e.pointerId);
         }
-        if (group) group.style.transform=`translate(${dx*320/bounds.width}px,${dy*svg.viewBox.baseVal.height/bounds.height}px)`;
+        if (group) group.style.transform=`translate(${dx*svg.viewBox.baseVal.width/bounds.width}px,${dy*svg.viewBox.baseVal.height/bounds.height}px)`;
         else svg.style.transform=`translate(${dx}px,${dy}px)`;
       };
       plot.onlostpointercapture=end;

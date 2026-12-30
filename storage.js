@@ -85,7 +85,8 @@ export class Storage {
   get signedIn() { return this.profile.id !== 'guest'; }
   get remembered() { return this.signedIn && cookie.get('resume') === '1'; }
 
-  async init() {
+  async init({guestOnly=false}={}) {
+    if (this.available || this.#release) throw Error('Local storage is already open.');
     if (navigator.locks) {
       const acquire = () => new Promise((resolve, reject) => {
         navigator.locks.request('firebird-web-v2', {ifAvailable: true}, lock => {
@@ -100,7 +101,14 @@ export class Storage {
       }
     }
     this.#db = await open();
-    this.#db.onversionchange = () => this.close();
+    const disconnect = () => {
+      if (!this.#db) return;
+      this.close();
+      this.onDisconnect?.();
+    };
+    this.#db.onversionchange = disconnect;
+    this.#db.onclose = disconnect;
+    if (guestOnly) return;
     const saved = await this.#read(rememberKey);
     if (saved) {
       if (cookie.get('resume') === '1' && saved.expires > Date.now()) {
@@ -122,6 +130,7 @@ export class Storage {
     this.#key = null;
     this.profile = guest;
     this.#release?.();
+    this.#release = null;
   }
 
   #read(id) {
@@ -203,7 +212,7 @@ export class Storage {
     const key = await derive(password, salt);
     const changes = [];
     if (create) {
-      profile = { name, salt, check: await pack(key, id, id), terms: '2026-12-27' };
+      profile = { name, salt, check: await pack(key, id, id), terms: '2026-12-30' };
       changes.push(['profile:' + id, profile]);
       if (work) changes.push([id + ':workspace', await pack(key, id + ':workspace', work)]);
     } else {

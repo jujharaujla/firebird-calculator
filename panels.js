@@ -10,6 +10,7 @@ import { prepareArtwork, useArtwork, artworkLabel, artworkStatus, hasSkin, using
 import { validatePair, validateDocument, MiB } from './engine.js';
 import { blankWorkspace, newBook, restore, pretty } from './workspace.js';
 import { browse, saveAs } from './library.js';
+import { addCopies } from './recovery.js';
 import { analyze, tools } from './analysis.js';
 import { coord } from './plot.js';
 
@@ -47,7 +48,17 @@ export class Panels {
       if (!file) return;
       try {
         if (file.size > 24*MiB) throw Error('This backup is too large.');
+        const copies=event.target.dataset.mode==='add-copies';
         const work = restore(JSON.parse(await file.text()));
+        if (copies) return confirm('Add as copies?',
+          'Add this backup to '+escape(this.storage.profile.name)+'. Scratchpad becomes a new document. Existing work, settings and firmware stay in place.',
+          'Add copies',async()=>{
+            await emu.flush();
+            const combined=addCopies(emu.work,work);
+            await this.storage.save({workspace:combined});
+            emu.useWork(combined);
+            notice('Copies saved in My Documents.');
+          });
         confirm('Restore workspace?',`This replaces the built-in workspace for ${escape(this.storage.profile.name)} with ${work.documents.length} workspace item(s). Your firmware stays in place.`,
           'Restore', async()=>{
             await emu.flush();
@@ -75,11 +86,21 @@ export class Panels {
     }
   }
 
+  recoverGuest() {
+    return confirm('Save to Guest?',
+      'Anyone using this browser can open Guest. This tab’s work will be added as new documents. Existing documents and Scratchpad stay in place.',
+      'Save copies',async()=>{
+        await this.emu.recoverGuest();
+        notice('Saved in Guest. Open My Documents for copies.');
+      });
+  }
+
   profile(create = false) {
     const {storage,emu} = this;
-    if (!storage.available) return dialog('Temporary session',
-      `<p>This tab cannot save changes. If Firebird is open elsewhere, close that tab and reload here. Otherwise, allow site storage in this browser.</p>
-       ${btn('export','Export workspace')}${btn('reload','Reload','primary')}`);
+    if (!storage.available) return dialog(emu.temporary?'Temporary session':'Storage disconnected',
+      `<p>${emu.temporary?'Close the other calculator tab or allow site storage, then save to Guest.':'Export your work before leaving this tab.'}</p>
+       <p>Export downloads a private, unencrypted copy of your built-in workspace. Firmware is excluded.</p>
+       <div class="row">${btn('export','Export workspace')}${emu.temporary?btn('recover-guest','Save to Guest…','primary'):''}</div>`);
     if (storage.signedIn) {
       return dialog('Local profile',`<div class="panel"><h3>${escape(storage.profile.name)}</h3>
         <p>${storage.remembered ? 'This browser will remember you for up to 30 days.' : 'Sign in again after closing or reloading this page.'}</p></div>
@@ -132,6 +153,7 @@ export class Panels {
       <p>${signed?'Your profile is encrypted on this device.':'Guest data can be opened by anyone using this browser.'}</p></div>
       <p>${backupText}</p>
       <div class="row">${btn('export',icon('download')+'Export')}${btn('restore',icon('upload')+'Restore')}</div>
+      ${row('add-copies','plus','Import as copies','Keep your workspace and add a backup as new documents.')}
       ${emu.kit ? row('flash-export','download','Export personal flash','Keep your original boot ROM with the backup.') : ''}
       ${row('persist','lock','Keep local data','Ask this browser to protect saves from automatic cleanup.')}
       ${btn('forget','Clear preferences and remembered sign-in','link')}
@@ -576,6 +598,8 @@ export class Panels {
   help() {
     dialog('Using Firebird',`
       ${row('open-update','restart','Update ready','Save your work and restart')}
+      ${location.origin!=='null' && window.parent===window && !this.emu.personal?
+        row('pair-controller','keyboard','Open Pyro controller','Connect a separate keypad window on this browser.'):''}
       <div class="stack">
         <div><h3>Calculate</h3><p>Press A from Home, or start typing. Try <strong>2(3+4)</strong> and Enter. Press ↑ to reuse a calculation. Store a value with <strong>a:=3</strong>, then enter <strong>2a</strong>.</p></div>
         <div><h3>Exact fractions</h3><p>In Auto, enter <strong>1/2+1/3</strong> for 5/6. Ctrl+Enter approximates once. Ctrl+÷ builds a fraction. Tab moves to its next field. Choose Home → Settings → 2 to change modes.</p></div>
@@ -584,6 +608,7 @@ export class Panels {
         <div><h3>Documents</h3><p>Home → New opens an application picker. Ctrl+S names a draft. Use doc → 4 to insert a page or problem and doc → 5 → 2 for layouts. Ctrl+Tab changes panes. Ctrl+4 groups pages, Ctrl+6 separates them. In Ctrl+Up Page Sorter press Ctrl+Enter to move a page and Enter to place it.</p></div>
         <div><h3>Graph</h3><p>Press B from Home. Enter <strong>sin(x)</strong>, then Enter. Tap a curve label to edit it, or the graph to trace. Tab adds a function, Ctrl+G toggles entry and Ctrl+T shows a table.</p></div>
         <div><h3>Equations</h3><p>Use <strong>menu → 3</strong> for lines, conics, parametric or polar curves. Choose Equation → Circle and fill in the center and radius. Drag the circle, or use Ctrl+G to edit its values. In Trace use Up or Down to change curves.</p></div>
+        <div><h3>Trace &amp; table</h3><p>Choose Menu → 5 → 1. Type an x value and press Enter to jump there, then Enter to leave a point. In a split table choose Menu → 2 → 5 for start, step and Ask options.</p></div>
         <div><h3>Analyze a curve</h3><p>Use <strong>menu → 6</strong>, then move with the arrows and Enter to set bounds. The small graph icon also lets you enter bounds to estimate a zero, extremum, intersection, derivative or integral. Use a continuous interval and verify results. Esc clears the marker.</p></div>
         <div><h3>Lists &amp; Spreadsheet</h3><p>Tap the grid tile on Home. Enter numbers in A1 and A2. In B1, try <strong>=sum(A1:A2)</strong>. Tap the cell name to edit, Enter to save, or Esc to discard an edit. Menu opens column statistics and CSV export.</p></div>
         <div><h3>Geometry</h3><p>Choose <strong>menu → 5 → 2</strong> and place three vertices. For area, choose <strong>menu → 6 → 2</strong> and select the triangle. Drag a corner or select one with Tab, press Ctrl+Enter, move it with the arrows and press Enter.</p></div>

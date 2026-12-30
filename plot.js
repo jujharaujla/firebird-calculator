@@ -6,13 +6,16 @@ import {relationPoints,relationPoint} from './relations.js';
 // the polyline at domain holes and large jumps across an asymptote.
 const W = 320;
 export const sampleCount = W + 1;
-const label = (x,y,t,anchor='start') => `<text x="${x}" y="${y}" fill="#101010" text-anchor="${anchor}" font-family="Arial,sans-serif" font-size="9.4" stroke="white" stroke-width="2" paint-order="stroke">${t}</text>`;
+const label = (x,y,t,anchor='start') => `<text x="${x}" y="${y}" fill="#101010" text-anchor="${anchor}" font-family="Handheld,Arial,sans-serif" font-size="9.4" stroke="white" stroke-width="2" paint-order="stroke">${t}</text>`;
 export const coord = (graph,i) => graph.cx + graph.width * (i/W - .5);
 
-export function graphSVG(graph, curves, trace, marker=null, height=181, relations=[]) {
+export function graphSVG(graph, curves, trace, marker=null, height=181, relations=[],width=320,annotations={}) {
+  // Splitting the page compresses the horizontal axis. Keep screen fonts,
+  // window bounds, trace indices and the ARM sample grid unchanged.
+  const N=sampleCount-1,W=width,dx=W/N;
   const H=clamp(height,42,1180);
   const scale=W/graph.width;
-  const h=graph.height||graph.width*H/W, vscale=H/h;
+  const h=graph.height||graph.width*H/N, vscale=H/h;
   const x0=W/2-graph.cx*scale, y0=H/2+graph.cy*vscale;
   const tick=(span,step)=>{
     if (step>0) return Math.max(span/120,step);
@@ -25,7 +28,7 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
   const tickLabels=graph.axes!==false && graph.labels!==false;
   if (graph.axes!==false) {
     if (xVisible) axes+=`M${x0} 0V${H}M${x0-3} 5l3-4 3 4`;
-    if (yVisible) axes+=`M0 ${y0}H${W}M315 ${y0-3}l4 3-4 3`;
+    if (yVisible) axes+=`M0 ${y0}H${W}M${W-5} ${y0-3}l4 3-4 3`;
   }
   for (let i=0;i<=Math.ceil(Math.max(graph.width/stepX,h/stepY));++i) {
     const vx=(Math.ceil((graph.cx-graph.width/2)/stepX)+i)*stepX;
@@ -44,8 +47,8 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
   }
   if (tickLabels && yVisible) {
     const y=clamp(y0+13,10,H-2);
-    labels+=label(2,y,format(graph.cx-graph.width/2,4))+label(317,y,format(graph.cx+graph.width/2,4),'end');
-    labels+=label(313,clamp(y0-5,8,H-3),'x');
+    labels+=label(2,y,format(graph.cx-graph.width/2,4))+label(W-3,y,format(graph.cx+graph.width/2,4),'end');
+    labels+=label(W-8,clamp(y0-5,8,H-3),'x');
   }
   if (tickLabels && xVisible) {
     const x=clamp(x0-6,27,W-5);
@@ -55,16 +58,19 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
   if (marker?.kind === 'area') {
     const values = curves[marker.curve];
     let shape = '';
-    for (let i=0;i<W;i++) {
-      const left = Math.max(i,x0+marker.from*scale), right = Math.min(i+1,x0+marker.to*scale);
+    for (let i=0;i<N;i++) {
+      const left = Math.max(i*dx,x0+marker.from*scale), right = Math.min((i+1)*dx,x0+marker.to*scale);
       const a = values[i], b = values[i+1];
       if (left>=right || !Number.isFinite(a) || !Number.isFinite(b)) continue;
-      const py = x=>clamp(y0-(a+(b-a)*(x-i))*vscale,-H,H*2).toFixed(2);
+      const py = x=>clamp(y0-(a+(b-a)*(x/dx-i))*vscale,-H,H*2).toFixed(2);
       shape += `M${left} ${y0} V${py(left)} L${right} ${py(right)} V${y0}Z`;
     }
     paths += `<path fill="${graphColors[marker.curve]}" fill-opacity=".2" d="${shape}"/>`;
   }
   const occupied=[];
+  const avoid=(annotations.points??[]).map(p=>[x0+p.x*scale,y0-p.y*vscale]);
+  if (trace!==null&&Number.isFinite(annotations.traceY)) avoid.push([trace*dx,y0-annotations.traceY*vscale]);
+  if (marker&&Number.isFinite(marker.y)) avoid.push([x0+marker.x*scale,y0-marker.y*vscale]);
   curves.forEach((values,j) => {
     let segments = '', previous;
     for (let i = 0; i < values.length; ++i) {
@@ -73,29 +79,51 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
       const jump = previous === undefined ||
         (Math.abs(previous-y) > H && (y-H/2)*(previous-H/2) < 0);
       if (jump || y >= -H && y < 2*H || previous >= -H && previous < 2*H) {
-        segments += `${jump?'M':'L'}${i} ${clamp(y,-2*H,3*H).toFixed(2)}`;
-      } else segments += `M${i} ${clamp(y,-2*H,3*H).toFixed(2)}`;
+        segments += `${jump?'M':'L'}${i*dx} ${clamp(y,-2*H,3*H).toFixed(2)}`;
+      } else segments += `M${i*dx} ${clamp(y,-2*H,3*H).toFixed(2)}`;
       previous = y;
     }
-    if (segments) paths += `<path stroke="${graphColors[j]}" stroke-width="2.25" d="${segments}"/>`;
+    if (segments) paths += `<path stroke="${graphColors[j]}" stroke-width="${trace!==null&&j===graph.index?2.8:1.36}" d="${segments}"/>`;
     if (!graph.functions[j] || !segments || graph.labels===false || occupied.length>=7) return;
     const name='f'+(j+1)+'(x)='+pretty(graph.functions[j]).replaceAll('^2','²').replaceAll('^3','³');
-    const title=name.length>22?name.slice(0,21)+'…':name;
-    const width=Math.min(W-6,title.length*6.6);
+    const limit=W<240?17:30;
+    const title=name.length>limit?name.slice(0,limit-1)+'…':name;
+    const width=Math.min(W<240?W*.41:W-6,title.length*6.4);
+    const fit=title.length*6.4>width?`textLength="${width}" lengthAdjust="spacingAndGlyphs" `:'';
+    let fallback;
     let placed=false;
     for (const direction of [j%2?-1:1,j%2?1:-1]) {
       for (let k=0;k<=160;k++) {
-        const d=(k+28)%161;
-        const i=160+direction*d, y=y0-values[i]*vscale-7;
-        if (!Number.isFinite(y)||y<24||y>H-8||occupied.some(top=>Math.abs(y-top)<17)) continue;
-        const x=clamp(i+(direction<0?-width-6:6),3,W-width-3);
-        if ((y<34 && x<70)||Math.abs(y-y0)<6) continue;
-        labels+=`<text data-cmd="plot:edit:${j}" x="${x}" y="${y.toFixed(2)}" font-family="Arial,sans-serif" font-size="12" fill="${graphColors[j]}" stroke="white" stroke-width="2.2" paint-order="stroke">${escape(title)}</text>`;
+        const d=(k+(W<240?40:28))%161;
+        const i=160+direction*d, ordinate=y0-values[i]*vscale;
+        if (!Number.isFinite(ordinate)||ordinate<1||ordinate>H-1) continue;
+        const x=clamp(i*dx+(direction<0?-width-10:10),3,W-width-3);
+        const lo=Math.floor(x/dx),hi=Math.ceil((x+width)/dx);
+        // Prefer the inside of the plot. Try both sides of the line and
+        // avoid axes, the trace cursor and earlier annotations.
+        fallback??={x,y:clamp(ordinate-16,18,H-9)};
+        const y=[-7,14,-22,27,-35,38].map(d=>ordinate+d).find(y=>{
+          if (y<16||y>H-8||occupied.some(top=>Math.abs(y-top)<17)) return false;
+          if ((y<34&&x<70)||Math.abs(y-y0)<17||
+            avoid.some(([u,v])=>u>=x-13&&u<=x+width+13&&v>=y-22&&v<=y+13)) return false;
+          for (let m=lo;m<=hi;m++) {
+            const yCurve=y0-values[m]*vscale;
+            if (yCurve>=y-13&&yCurve<=y+2) return false;
+          }
+          return true;
+        });
+        if (y===undefined) continue;
+        labels+=`<text ${fit}data-cmd="plot:edit:${j}" x="${x}" y="${y.toFixed(2)}" font-family="TI-Nspire,Times New Roman,serif" font-size="14.5" fill="${graphColors[j]}" stroke="white" stroke-width="2.2" paint-order="stroke">${escape(title)}</text>`;
         occupied.push(y);
         placed=true;
         break;
       }
       if (placed) break;
+    }
+    if (!placed&&fallback&&occupied.length<3) {
+      const {x,y}=fallback;
+      labels+=`<text ${fit}data-cmd="plot:edit:${j}" x="${x}" y="${y}" font-family="TI-Nspire,Times New Roman,serif" font-size="14" fill="${graphColors[j]}" stroke="white" stroke-width="2" paint-order="stroke">${escape(title)}</text>`;
+      occupied.push(y);
     }
   });
   const view={...graph,height:h};
@@ -155,6 +183,21 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
       }
     }
   });
+  for (const p of annotations.points??[]) {
+    const x=x0+p.x*scale,y=y0-p.y*vscale;
+    if (x<0||x>W||y<0||y>H) continue;
+    const color=graphColors[p.curve]||'#252525';
+    const text='('+format(p.x,6)+', '+format(p.y,6)+')';
+    const width=text.length*6.15;
+    const left=x+width>W-8;
+    const a=clamp(x+(left?-7:7),left?width+2:3,left?W-2:W-width-2);
+    let top=[-6,17,-23,34,-40].map(n=>y+n).find(n=>n>15&&n<H-5&&Math.abs(n-y0)>13&&!occupied.some(t=>Math.abs(n-t)<14))??clamp(y-7,16,H-5);
+    occupied.push(top);
+    labels+=`<g data-point="${p.index}" data-cmd="plot:point:${p.index}" role="button" aria-label="Remove point ${text}" style="cursor:pointer">
+      <circle cx="${x}" cy="${y}" r="3.3" fill="${color}" stroke="white"/>
+      <text x="${a}" y="${top}" font-family="TI-Nspire,Times New Roman,serif" font-size="13"
+      fill="${color}" stroke="white" paint-order="stroke" stroke-width="2.1" text-anchor="${left?'end':'start'}">${text}</text></g>`;
+  }
   if (marker && marker.kind !== 'area') {
     const x = x0 + marker.x*scale, y = y0 - marker.y*vscale;
     const color = graphColors[marker.curve];
@@ -164,13 +207,14 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
     paths += `<circle cx="${x}" cy="${y}" r="3.6" fill="${color}" stroke="white" stroke-width="1"/>`;
   } else if (trace !== null && !relations[graph.relation]) {
     const series=curves[graph.index];
-    const value=Number.isInteger(trace)?series?.[trace]:series?.[Math.floor(trace)]*(1-trace%1)+series?.[Math.ceil(trace)]*(trace%1);
+    const value=annotations.traceY??series?.[trace];
     const y=y0-value*vscale;
-    paths += `<path stroke="#434d58" stroke-width="1" stroke-dasharray="3 2" d="M${trace} 0V${H}"/>`;
-    if (Number.isFinite(y)) paths += `<circle cx="${trace}" cy="${y}" r="3" stroke="white" fill="${graphColors[graph.index]}"/>`;
+    const x=trace*dx;
+    if (Number.isFinite(y)) paths += `<g data-trace="function" stroke="${graphColors[graph.index]}" transform="translate(${x},${y})"><circle r="5.2"/><path d="M-9 -9L9 9M-9 9L9 -9"/></g>`;
+    else paths+=`<path d="M${x} 0V${H}" stroke="#555" stroke-dasharray="3 2"/>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Graph of the active functions">
-    <rect width="320" height="${H}" fill="white"/>
+    <rect width="${W}" height="${H}" fill="white"/>
     <g fill="none" stroke-linejoin="round" stroke-linecap="round">
       <path stroke="#dbe0e5" stroke-width=".8" d="${grid}"/>
       <path stroke="#080808" stroke-width=".92" d="${axes}"/>${paths}

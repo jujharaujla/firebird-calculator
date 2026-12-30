@@ -11,13 +11,27 @@ export const titles = ['Home','Calculate','Graphs','Geometry','Table','Statistic
 export const maxCurves=99;
 const pens=['#0824ed','#c31727','#13835b','#bc2784','#6049be','#a64a10','#118eae','#2b2b2b'];
 export const graphColors = Array.from({length:maxCurves},(_,i)=>pens[i%pens.length]);
+export const tableRows=5;
+export const askedValues=200;
+function readTable(raw) {
+  const t=raw&&typeof raw==='object'?raw:{};
+  const step=Number.isFinite(t.step)&&Math.abs(t.step)>=1e-9&&Math.abs(t.step)<=1e9?t.step:1;
+  const independent=t.independent===true;
+  const ask=Array.isArray(t.ask)?t.ask.slice(0,askedValues).map(x=>Number.isFinite(x)?x:null):[];
+  const hidden=Array.isArray(t.hidden)?[...new Set(t.hidden.filter(n=>Number.isInteger(n)&&n>=0&&n<maxCurves))]:[];
+  const n=independent?0:-1e6;
+  const last=independent?askedValues-tableRows:1e6;
+  return {focus:t.focus===true,independent,dependent:t.dependent===true,ask,hidden,
+    row:index(t.row,tableRows),column:t.column===true,fn:index(t.fn,maxCurves),
+    start:clamp(finite(t.start,0),-1e12,1e12),step,offset:clamp(Math.trunc(finite(t.offset,0)),n,last)};
+}
 
 export function newSheet(title = 'Scratchpad') {
   return {
     title, history: [], vars: {}, ratios:{}, models:{}, functions:{}, stat:null, input: '', notes: '', boxes:[], noteStyle:{template:'plain',size:0,italic:false,bold:false,hidden:false}, last: 'calculate', sheet:emptySheet(),
-    graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, relations:[], relation:-1, cx:0, cy:0, width:20, height:0,
+    graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, points:[], relations:[], relation:-1, cx:0, cy:0, width:20, height:0,
       stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0,
-      relationStart:0, relationStep:1 },
+      relationStart:0, relationStep:1,values:readTable() },
     geometry:blankGeometry(), stats: {input:'',y:'',plot:'auto',mean:false,regression:false,residual:false,bins:0}, science: {type: 0, input: ''},
     tableStart: -3, tableStep: 1, modified: Date.now(),
     data: {input:'',points:[]}, program: {source:'',output:''},
@@ -76,7 +90,8 @@ export function newBook(title,settings,source) {
     const apps=[];
     const add=(app,used)=>{ if (used || old.last===app) apps.push(app); };
     add('calculate',old.history.length || old.input);
-    add(old.last==='table'?'table':'graph',old.graph.functions.some(Boolean) || old.graph.drafts.some(Boolean) || old.graph.relations?.length);
+    add(old.last==='table'?'table':'graph',old.graph.functions.some(Boolean) || old.graph.drafts.some(Boolean) ||
+      old.graph.relations?.length || old.graph.points?.length || old.graph.values?.ask?.length);
     add('geometry',old.geometry.input || old.geometry.type || old.geometry.points?.length);
     add('sheet',old.sheet.input || Object.keys(old.sheet.cells).length);
     add('stats',old.stats.input);
@@ -257,6 +272,12 @@ function readPane(item,named) {
     const count=clamp(Math.max(3,...['functions','drafts'].map(field=>Array.isArray(item.graph[field])?item.graph[field].length:0)),3,maxCurves);
     doc.graph.index=index(item.graph.index,count);
     doc.graph.relations=readRelations(item.graph.relations);
+    if (Array.isArray(item.graph.points)) for (const point of item.graph.points.slice(0,16)) {
+      if (!point||!Number.isFinite(point.x)) continue;
+      const {curve,x,y}=point;
+      if (curve===-1&&Number.isFinite(y)) doc.graph.points.push({curve,x,y});
+      else if (Number.isInteger(curve)&&curve>=0&&curve<count) doc.graph.points.push({curve,x});
+    }
     doc.graph.relationStart=Math.floor(clamp(finite(item.graph.relationStart,0),0,642));
     doc.graph.relationStep=Math.floor(clamp(finite(item.graph.relationStep,1),1,512));
     const selected=item.graph.relation;
@@ -265,6 +286,8 @@ function readPane(item,named) {
         !(Array.isArray(item.graph.functions) && item.graph.functions.some(Boolean))) doc.graph.relation=0;
     for (const key of ['axes','labels','entry']) doc.graph[key]=item.graph[key]!==false;
     for (const key of ['grid','split']) doc.graph[key]=item.graph[key]===true;
+    doc.graph.values=readTable(item.graph.values);
+    if (!doc.graph.split||doc.graph.entry) doc.graph.values.focus=false;
     for (const key of ['height','stepX','stepY','traceStep']) {
       const value=finite(item.graph[key],0);
       doc.graph[key]=value>0?clamp(value,1e-7,1e9):0;

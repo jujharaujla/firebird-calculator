@@ -1,5 +1,13 @@
 # Firebird Calculator
 
+**Version 3.8** · [Pyro terminal](https://jujharaujla.github.io/pyro-terminal/) · [Studio](https://jujharaujla.github.io/pyro-terminal/#studio) · [Controller](https://jujharaujla.github.io/pyro-terminal/#controller) · [What works and what still needs testing](https://jujharaujla.github.io/pyro-terminal/status.html)
+
+You can keep using this calculator directly. Choose **Help → Open Pyro controller** for a detached keypad that controls this same session. The [launcher and Studio](https://github.com/jujharaujla/pyro-terminal) have a separate source repository.
+
+**New in Graphs** — **Ctrl+T** opens a linked function table. **Ctrl+Tab** switches focus. Choose **Menu → 2 → 5** in the table for start, step and Auto/Ask options. Choose **Menu → 5 → 1** on the graph, type an x value and press Enter to trace it. Enter again pins the point.
+
+**Keep both workspaces.** A red bar means changes need attention. Export a backup from **Save options** before closing a temporary tab. After closing the other calculator tab, **Save to Guest** adds the work as new documents. To add a JSON file without replacing work, choose **Settings → Storage → Import as copies**. **Restore** replaces the current workspace.
+
 [**CX II handheld**](https://jujharaujla.github.io/firebird-calculator/?view=handheld) · [**Firebird for Mac keypad**](https://jujharaujla.github.io/firebird-calculator/?view=firebird) · [**Import Mac artwork**](https://jujharaujla.github.io/firebird-calculator/?view=mac)
 
 Switch between the handheld and the original Firebird 1.6 Qt keypad in **Home → Settings → Handheld Setup**. Both use the same documents and calculator.

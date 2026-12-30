@@ -1,7 +1,7 @@
 /* Proportions follow the CX II faceplate. All measurements are relative to
    the housing, so no bitmap or invisible overlay has to track the keypad. */
 .stage {
-  --unit: clamp(282px, min(calc((100svh - 154px) * .472), 92vw), 456px);
+  --unit: clamp(282px, min(calc((100svh - var(--alert-size,0px) - 154px) * .472), 92vw), 456px);
   position: relative;
   width: var(--unit);
 }
@@ -289,17 +289,17 @@ body.white #screen { box-shadow:0 0 0 .23cqw #191a1c,inset 0 .2cqw .3cqw #0003; 
   body.white .key.pressed:hover {filter:brightness(.81);}
 }
 @media (max-height:830px) {
-  .stage { --unit: clamp(278px, calc((100svh - 123px) * .472), 420px); }
+  .stage { --unit: clamp(278px, calc((100svh - var(--alert-size,0px) - 123px) * .472), 420px); }
 }
 @media (max-width:650px) {
-  .stage { --unit: min(94vw,max(284px,calc((100svh - 148px) * .48))); }
+  .stage { --unit: min(94vw,max(284px,calc((100svh - var(--alert-size,0px) - 148px) * .48))); }
 }
 
 
 /* Firebird landscape layout. Housing and controls retain the same proportions. */
 @media (min-width: 810px), (min-width:560px) and (max-height:500px) {
   body.wide .stage {
-    --unit: min(520px,calc((100vw - 160px)*.365),max(255px,calc((100svh - 166px)*.71)));
+    --unit: min(520px,calc((100vw - 160px)*.365),max(255px,calc((100svh - var(--alert-size,0px) - 166px)*.71)));
     width: calc(var(--unit) * 2.73);
   }
   body.wide .device { width: var(--unit); margin-left: auto; }
@@ -330,17 +330,17 @@ body.white #screen { box-shadow:0 0 0 .23cqw #191a1c,inset 0 .2cqw .3cqw #0003; 
   body.wide .face { padding: 0 8.35cqw 1.1cqw; }
 }
 @media (max-width:650px) and (max-height:736px) {
-  body:not(.wide) .stage { --unit: min(94vw, max(238px,calc((100svh - 114px)*.48))); }
+  body:not(.wide) .stage { --unit: min(94vw, max(238px,calc((100svh - var(--alert-size,0px) - 114px)*.48))); }
 }
 @media (max-width:650px) and (max-height:646px) {
   body:not(.wide) .stage {
-    --unit: min(calc(100vw - 70px), max(212px, calc((100svh - 67px)*.48)));
+    --unit: min(calc(100vw - 70px), max(212px, calc((100svh - var(--alert-size,0px) - 67px)*.48)));
     margin-right:50px;
   }
 }
 @media (min-width:560px) and (max-height:500px) {
   body.wide .stage {
-    --unit:min(calc((100vw - 84px)*.365), max(165px,calc((100svh - 84px)*.707)));
+    --unit:min(calc((100vw - 84px)*.365), max(165px,calc((100svh - var(--alert-size,0px) - 84px)*.707)));
     margin-right:52px;
   }
   body.wide .display-frame { width:calc(173cqw - 14px); right:calc(100% + 14px); }
@@ -396,12 +396,12 @@ body.wide .desktop-art #keypad :is(.key,.pad) {
 }
 @media (min-width:810px), (min-width:560px) and (max-height:500px) {
   body.wide .stage:has(.desktop-art) {
-    --unit:min(500px,calc((100vw - 148px)*.365),max(205px,calc((100svh - 162px)*.64)));
+    --unit:min(500px,calc((100vw - 148px)*.365),max(205px,calc((100svh - var(--alert-size,0px) - 162px)*.64)));
   }
 }
 @media (min-width:560px) and (max-height:500px) {
   body.wide .stage:has(.desktop-art) {
-    --unit:min(calc((100vw - 84px)*.365),max(149px,calc((100svh - 84px)*.64)));
+    --unit:min(calc((100vw - 84px)*.365),max(149px,calc((100svh - var(--alert-size,0px) - 84px)*.64)));
   }
 }
 
@@ -446,7 +446,7 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
    the tools on short phones, and put them on their own row otherwise. */
 @media (max-width:809px) and (min-height:501px), (max-width:559px) {
   body.wide .stage {
-    --available:calc(100svh - 143px);
+    --available:calc(100svh - var(--alert-size,0px) - 143px);
     --span:95vw;
     --unit:min(var(--span),440px,max(170px,calc(var(--available)*.46)));
   }
@@ -465,18 +465,18 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
   body.wide .personal-art .display-frame {left:-6cqw;width:112cqw;padding:3cqw 2cqw;}
 }
 @media (min-width:651px) and (max-width:809px) and (min-height:501px) {
-  body.wide .stage {--available:calc(100svh - 120px);}
+  body.wide .stage {--available:calc(100svh - var(--alert-size,0px) - 120px);}
   body.wide .stage .tool-rail {left:calc(100% + 51px);}
 }
 @media (max-width:650px) and (min-height:647px) {
   body.wide .stage nav.tool-rail {position:relative;bottom:auto;}
 }
 @media (max-width:650px) and (min-height:647px) and (max-height:736px) {
-  body.wide .stage {--available:calc(100svh - 112px);}
+  body.wide .stage {--available:calc(100svh - var(--alert-size,0px) - 112px);}
 }
 @media (max-width:559px) and (max-height:646px), (max-width:650px) and (min-height:501px) and (max-height:646px) {
   body.wide .stage {
-    --span:calc(100vw - 70px);--available:calc(100svh - 62px);
+    --span:calc(100vw - 70px);--available:calc(100svh - var(--alert-size,0px) - 62px);
     margin-right:50px;
   }
   body.wide .stage nav.tool-rail {
@@ -488,8 +488,40 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
   }
 }
 @media (min-width:560px) and (max-height:500px) {
-  body:not(.wide) .stage {--unit:max(118px,calc((100svh - 78px)*.47));}
+  body:not(.wide) .stage {--unit:max(118px,calc((100svh - var(--alert-size,0px) - 78px)*.47));}
 }
 @media (min-width:651px) and (min-height:501px) and (max-height:665px) {
-  body:not(.wide) .stage {--unit:calc((100svh - 120px)*.47);}
+  body:not(.wide) .stage {--unit:calc((100svh - var(--alert-size,0px) - 120px)*.47);}
+}
+
+/* Modes selected by the connected companion. Never persist an embedded
+   layout to the user's normal calculator preference. */
+#unlink { color:#064a40; background:#d6f5e9; border:1px solid #8ad5bb; font-size:12px; padding:6px 9px; border-radius:6px; }
+#unlink:not([hidden]) + [data-action=shortcuts] { display:none; }
+@media(max-width:580px) {
+  #unlink { padding:5px; }
+  #unlink span { display:none; }
+}
+body:is([data-pane=desk],[data-pane=lcd]) { background:#181c22; min-height:100dvh; }
+body:is([data-pane=desk],[data-pane=lcd]) :is(.topbar,footer,.tool-rail) { display:none !important; }
+body:is([data-pane=desk],[data-pane=lcd]) #workspace { background:none; padding:0; }
+body[data-pane=desk].wide .stage {
+  --available:calc(100dvh - var(--alert-size,0px) - 28px);
+  --span:95vw; margin:0;
+}
+@media(min-width:810px),(min-width:560px) and (max-height:500px) {
+  body[data-pane=desk].wide .stage {
+    --unit:min(600px,calc((100vw - 48px)*.365),max(139px,calc(var(--available)*.71)));
+  }
+  body[data-pane=desk].wide .stage:has(.personal-art) {
+    --unit:min(580px,calc((100vw - 48px)*.365),max(135px,calc(var(--available)*.635)));
+  }
+}
+body[data-pane=lcd] :is(.stage,.device,.face,.display-frame) { display:contents !important; }
+body[data-pane=lcd] :is(.device,.face,.display-frame)::before,
+body[data-pane=lcd] :is(.device,.face,.display-frame)::after,
+body[data-pane=lcd] :is(.badge,#keypad) { display:none !important; }
+body[data-pane=lcd] #workspace #screen {
+  width:min(100vw,calc((100dvh - var(--alert-size,0px))*4 / 3));
+  height:auto; margin:0; aspect-ratio:4/3; border-radius:0; box-shadow:none;
 }

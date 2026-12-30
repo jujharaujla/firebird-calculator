@@ -172,6 +172,7 @@ export function saveFunction(scope,name,fn,fromGraph=null) {
   if (!graphName(name)) return;
   delete scope.models[name];
   for (const g of graphs(scope)) {
+    if (!fn) g.points=g.points.filter(p=>p.curve!==+name.slice(1)-1);
     if (g===fromGraph) continue;
     if (fn) link(g,name,fn.body,!fromGraph&&!g.drafts[g.index]?.trim());
     else {

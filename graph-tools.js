@@ -1,4 +1,5 @@
 import { saveFunction } from './functions.js';
+import {operationIcon} from './menu-symbols.js';
 import { escape, dialog, close, notice } from './ui.js';
 import { format, pretty, clamp, maxCurves } from './workspace.js';
 import { analyze, tools } from './analysis.js';
@@ -19,6 +20,8 @@ export class GraphTools {
   get g() { return this.calc.doc.graph; }
   menu(kind) {
     const g=this.g;
+    const values=this.calc.values.menu(kind);
+    if (values) return values;
     const equationMenu=this.equations.menu(kind);
     if (equationMenu) return equationMenu;
     if (kind==='menu') return menu('Graphs',[
@@ -50,6 +53,7 @@ export class GraphTools {
     ]);
     if (kind==='tracing') return menu('Trace',[
       ['Graph Trace','trace'],['Exit Trace','dismiss'],['Trace Step…','plot:step'],
+      ['Clear Trace Points…','plot:clear-points',null,!g.points.length],
     ]);
     if (kind==='analyze') return menu('Analyze Graph',[
       ...Object.entries(tools).map(([key,name])=>[name,'plot:analyze:'+key]),
@@ -61,6 +65,7 @@ export class GraphTools {
   }
   edit(index) {
     const g=this.g;
+    this.calc.values.setFocus(false);
     if (index<0 || index>=maxCurves) return notice('There are 99 function slots.',true);
     while (index>=g.functions.length) {g.functions.push('');g.drafts.push('');}
     g.index=index;
@@ -99,6 +104,12 @@ export class GraphTools {
   async command(text) {
     const [cmd,arg]=text.split(':'), {calc,g}=this;
     this.selection=null;
+    calc.probe.reset();
+    if (cmd==='point'||cmd==='clear-points') {
+      calc.render();
+      return calc.probe.remove(cmd==='point'?+arg:undefined);
+    }
+    if (cmd==='cancel') return this.change();
     if (cmd==='eq') return this.equations.edit(arg);
     if (cmd==='eqedit') return this.equations.edit(null,+arg);
     if (cmd==='eqdelete') return this.equations.remove(+arg);
@@ -150,6 +161,8 @@ export class GraphTools {
     if (['show-table','remove-table','toggle-table'].includes(cmd)) {
       g.split=cmd==='toggle-table'?!g.split:cmd==='show-table';
       if (g.split) g.entry=false;
+      if (g.split&&g.functions[g.index]&&!g.values.hidden.includes(g.index)) g.values.fn=g.index;
+      calc.values.setFocus(calc.values.active);
     }
     this.change();
   }
@@ -184,8 +197,11 @@ export class GraphTools {
     const prompt=s.kind==='slope'?'x?':s.from===null?'lower bound?':'upper bound?';
     const value=escape(format(coord(this.g,s.position),7));
     const bar=(position,fixed='')=>`<i class="bound-line ${fixed}" style="left:${position/3.2}%"></i>`;
-    return `<div class="bounds-overlay">${bar(s.position)}${s.from===null?'':bar(s.from,'fixed')}
-      <b>${tools[s.kind]}</b><span>${prompt} ${value}</span></div>`;
+    const range=s.from===null?'':`<i class="bound-range" style="left:${Math.min(s.position,s.from)/3.2}%;width:${Math.abs(s.position-s.from)/3.2}%"></i>`;
+    const ico=operationIcon({kind:'analyze'},Object.keys(tools).indexOf(s.kind));
+    return `<div class="bounds-overlay">${range}${bar(s.position)}${s.from===null?'':bar(s.from,'fixed')}
+      <button class="graph-mode" title="${tools[s.kind]}" aria-label="Exit ${tools[s.kind]}" data-cmd="plot:cancel">${ico}</button>
+      <span>${prompt} ${value}</span></div>`;
   }
   async pick(x) {
     const s=this.selection;

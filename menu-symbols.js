@@ -12,7 +12,10 @@ const groups={
   graphView:'axis grid curve text',
   graphActions:'edit erase curve variable equation',
   graphTable:'layout closeDark table',
-  tracing:'trace closeDark segment',
+  tracing:'trace closeDark segment erase',
+  valueMenu:'pointer table graph',
+  valueActions:'arrow arrow arrow erase',
+  valueTable:'closeDark erase folder edit settings',
   analyze:'root minimum maximum intersect tangent integral edit',
   relations:'curve equation vector polar edit edit',
   equation:'line minimum circle ellipse hyperbola',
@@ -83,7 +86,7 @@ function builtIn(key) {
   return `<svg viewBox="0 0 16 16" aria-hidden="true">${image}</svg>`;
 }
 export function operationIcon(p,i) {
-  const group=p.kind==='menu'?p.page:p.kind;
+  const group=p.kind==='menu'?p.title==='Lists & Spreadsheet'&&p.page==='graph'?'valueMenu':p.page:p.kind;
   const key=groups[group]?.split(' ')[i];
   return key?glyph(key,builtIn(key)):'';
 }
