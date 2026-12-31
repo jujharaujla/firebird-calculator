@@ -163,7 +163,7 @@ export class Storage {
 
   // Encrypt before opening a transaction. IndexedDB will auto-commit if an
   // async task (e.g. WebCrypto) yields in the middle of a transaction.
-  #commit(changes) {
+  #commit(changes,progress) {
     return new Promise((resolve, reject) => {
       const tx = this.#db.transaction('files', 'readwrite');
       const store = tx.objectStore('files');
@@ -180,7 +180,11 @@ export class Storage {
             const {data,...meta}=value;
             const length=data.byteLength, chunks=Math.ceil(length/chunkSize);
             store.put({...meta,chunks,length},name);
-            for (let i=0;i<chunks;i++) store.put(data.slice(i*chunkSize,(i+1)*chunkSize),[name,i]);
+            for (let i=0;i<chunks;i++) {
+              const request=store.put(data.slice(i*chunkSize,(i+1)*chunkSize),[name,i]);
+              if (progress && name.endsWith(':flash'))request.onsuccess=()=>
+                progress(Math.min(100,Math.round((i+1)*chunkSize*100/length)));
+            }
           } else store.put(value, name);
         }
         // Submit all queued changes immediately, including a navigation
@@ -267,7 +271,7 @@ export class Storage {
     return unpack(this.#key, name, await this.#read(name));
   }
 
-  async save(files) {
+  async save(files,progress) {
     if (!this.#db) throw Error('Storage unavailable. Export a copy before leaving.');
     const { id } = this.profile;
     const key = this.#key;
@@ -276,7 +280,7 @@ export class Storage {
       const name = id + ':' + file;
       changes.push([name, value === null ? null : await pack(key, name, value)]);
     }
-    await this.#commit(changes);
+    await this.#commit(changes,progress);
   }
 
   async erase() {

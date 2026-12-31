@@ -239,7 +239,8 @@ export class Emulator {
       if (personal) {
         progress('Reading Boot1 and flash…');
         options.rom = files ? await files[0].arrayBuffer() : await this.getSystem('rom',id);
-        options.flash = files ? await readBinary(files[1]) : await this.getSystem('flash',id);
+        options.flash = files ? await readBinary(files[1],percent=>progress('Reading flash… '+percent+'%'))
+          : await this.getSystem('flash',id);
         if (!options.rom || !options.flash) throw Error('This profile has no saved firmware.');
         validatePair({size: options.rom.byteLength}, {size: options.flash.byteLength});
         if (!files && mode !== 'cold') {
@@ -249,7 +250,11 @@ export class Emulator {
       }
       progress('Starting Firebird…');
       next = new Machine((event,data)=>this.#event(next,event,data));
-      const transfer = Object.values(options).filter(buffer=>buffer instanceof ArrayBuffer);
+      // On first import keep the exact bytes we just validated until the
+      // candidate has booted. The worker owns its copy. No second disk
+      // read, even if the selected file changes or goes away during boot.
+      const keep=files&&saveMode&&this.storage.available;
+      const transfer = keep?[]:Object.values(options).filter(buffer=>buffer instanceof ArrayBuffer);
       const product = await next.run('boot', options, transfer);
       if (saveMode && this.storage.available) {
         const changes = {mode:personal ? 'personal':'builtin',slot:personal?id:this.slot};
@@ -260,12 +265,13 @@ export class Emulator {
           progress('Saving this calculator locally…');
           const {name,version,ndless}=target;
           data.kit=systemInfo({product,name,version,ndless,size:files[1].size,date:Date.now()});
-          data.rom=await files[0].arrayBuffer();
-          data.flash=await readBinary(files[1]);
+          data.rom=options.rom;
+          data.flash=options.flash;
           data.snapshot=null;
           data.recovery=null;
         } else if (mode==='cold') data.snapshot=null;
-        await this.storage.save({...changes,...systemData(id,data)});
+        await this.storage.save({...changes,...systemData(id,data)},files?percent=>
+          progress(percent<100?'Saving flash… '+percent+'%':'Finishing local save…'):undefined);
         if (files) this.kits.set(id,data.kit);
       }
       if (personal) this.slot=id;

@@ -67,6 +67,7 @@ export class Notes {
     return pair.map(i=>start+i);
   }
   reset() {
+    this.recheck=null;
     this.index=-1;this.region=this.boxes.length;
     this.scroll=0;this.remembered=null;
   }
@@ -180,25 +181,46 @@ export class Notes {
     if (replace) this.calc.render();
     else this.leave();
   }
+  // Never hold the keypad queue while rechecking a saved result. A page
+  // switch must take effect before the next keystroke reaches contenteditable.
+  // Commit only while this page, box and its dependencies still match.
   async refresh(doc) {
+    if (this.recheck) return;
+    const token=this.recheck={},versions=this.versions;
+    const active=()=>this.recheck===token&&this.calc.page==='notes'&&this.doc===doc&&versions===this.versions;
     let changed=false;
-    for (let i=0;i<doc.boxes.length;i++) {
-      if (this.calc.page!=='notes'||this.doc!==doc) return;
-      const b=doc.boxes[i];
-      if (!b.evaluated||b.paused||b===this.current) continue;
-      const key=this.signature(b,i);
-      if (key===this.versions.get(b)) continue;
-      this.versions.set(b,key);
-      try {
-        const result=await this.calc.mathResult(b.q,b.approximate,boxSettings(b,this.calc.settings),this.previous(i),false);
-        if (!result||this.calc.page!=='notes'||this.doc!==doc||b===this.current) continue;
-        changed||=!!b.error||JSON.stringify(result)!==JSON.stringify(b.result);
-        b.result=result;delete b.error;
-      } catch (error) {
-        b.error=error.message;delete b.result;changed=true;
+    try {
+      for (let i=0;i<doc.boxes.length&&active();i++) {
+        const b=doc.boxes[i];
+        if (!b.evaluated||b.paused||b===this.current) continue;
+        const key=this.signature(b,i);
+        if (key===versions.get(b)) continue;
+        const valid=()=>active()&&doc.boxes[i]===b&&b!==this.current&&b.evaluated&&!b.paused&&
+          this.signature(b,i)===key;
+        try {
+          const result=await this.calc.mathResult(b.q,b.approximate,boxSettings(b,this.calc.settings),this.previous(i),false);
+          if (!valid()) continue;
+          versions.set(b,key);
+          if (!result) continue;
+          changed||=!!b.error||JSON.stringify(result)!==JSON.stringify(b.result);
+          b.result=result;delete b.error;
+        } catch (error) {
+          if (!valid()) continue;
+          versions.set(b,key);
+          b.error=error.message;delete b.result;changed=true;
+        }
+      }
+    } finally {
+      if (active()) {
+        this.recheck=null;
+        if (changed) this.save();
+        else this.checkResults(doc);
       }
     }
-    if (changed&&this.calc.page==='notes'&&this.doc===doc) this.save();
+  }
+  checkResults(doc) {
+    if (!this.current&&!this.calc.popup&&this.boxes.some((b,i)=>b.evaluated&&!b.paused&&this.versions.get(b)!==this.signature(b,i)))
+      void this.refresh(doc);
   }
   attributes() {
     const b=this.current;
@@ -240,6 +262,7 @@ export class Notes {
     if (cmd==='evaluate'||cmd==='approx'||cmd==='replace') return this.evaluate(cmd==='approx',cmd==='replace');
     if (cmd==='export') {download(noteText(this.doc),'Notes.txt','text/plain');return this.calc.render();}
     if (cmd==='refresh') {
+      this.recheck=null;
       this.versions=new WeakMap();
       if (b) return this.leave();
     }
@@ -259,6 +282,7 @@ export class Notes {
       this.calc.touch();return this.leave();
     }
     if (cmd==='pauseAll'||cmd==='activateAll') {
+      this.recheck=null;
       for (const box of this.boxes) box.paused=cmd==='pauseAll';
       this.versions=new WeakMap();
       if (b) {this.calc.touch();return this.leave();}
@@ -418,7 +442,6 @@ export class Notes {
       if (pos.top<view.top) page.scrollTop+=pos.top-view.top;
       else if (pos.bottom>view.bottom) page.scrollTop+=pos.bottom-view.bottom+2;
     }
-    if (!this.current&&!calc.popup&&this.boxes.some((b,i)=>b.evaluated&&!b.paused&&this.versions.get(b)!==this.signature(b,i)))
-      calc.enqueue(()=>this.refresh(doc));
+    this.checkResults(doc);
   }
 }
