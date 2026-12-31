@@ -45,17 +45,26 @@ export function validateDocument(file) {
   }
 }
 
+// A degree mark fixes the unit of the angle, even in RAD or GRAD.
+// The calculator program applies the current angle scale once, at runtime.
+function degreeInput(source) {
+  return source.replace(/(\d+\.?\d*|\.\d+)\s*°(?:\s*(\d+\.?\d*|\.\d+)\s*['′](?:\s*(\d+\.?\d*|\.\d+)\s*(?:''|″))?)?/g,
+    (_,d,m,s)=>m?'dms('+d+','+m+','+(s??0)+')':'degree('+d+')');
+}
 export function normalizeExpression(raw) {
   let expr = raw.trim().replace(/[∑Σ]/g,'sumseq').replace(/[∏Π]/g,'prodseq').replaceAll('∫','nint')
     .replaceAll('\uf008','nderivative').toLowerCase().replaceAll('π', 'pi').replaceAll('²', '^2')
     .replaceAll('√', 'sqrt').replaceAll('×', '*').replaceAll('·', '*')
     .replaceAll('÷', '/').replaceAll('−', '-').replaceAll('**', '^')
-    .replace(/\barc(sin|cos|tan|sec|csc|cot)(h?)\b/g,'a$1$2');
+    .replace(/\barc(sin|cos|tan|sec|csc|cot)(h?)\b/g,'a$1$2')
+    .replaceAll('≤','<=').replaceAll('≥','>=').replaceAll('≠','!=')
+    .replace(/\band\b|∧/g,'&').replace(/\bor\b|∨/g,'?');
+  if (expr.includes('°'))expr=degreeInput(expr);
   // The TI substitution bar binds a variable for one calculation, without
   // changing its stored value. The ROM parses both sides as expressions.
   const sub=expr.match(/^([^|]+)\|\s*([a-z])\s*=\s*([^|]+)$/);
   if (sub) expr=`at(${sub[1]},${sub[2]},${sub[3]})`;
-  if (!expr || expr.length > 255 || !/^[a-z0-9+\-*/^().,%!= \t]+$/.test(expr)) {
+  if (!expr || expr.length > 255 || !/^[a-z0-9+\-*/^().,%!=<>&? \t]+$/.test(expr)) {
     throw Error(expr.length > 255 ? errors[6] : errors[1]);
   }
   return expr;

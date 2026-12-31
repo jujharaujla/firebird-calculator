@@ -1,13 +1,21 @@
+import {summaryValue} from './descriptive.js';
+import {financeNames,expandTVM} from './finance.js';
+import {distributionNames} from './distributions.js';
 import {expandStatistics} from './regression.js';
 
 // A function is stored as data and compiled into the same arithmetic syntax
 // as a typed expression. Nothing from a workspace is JavaScript source.
-const builtins=new Set(('pi e ans define delvar constructor prototype '+
+const builtins=new Set(('pi e ans define delvar constructor prototype when piecewise system not true false undef and or degree dms '+
   'sin cos tan asin acos atan sinh cosh tanh sec csc cot sech csch coth asinh acosh atanh '+
   'asec acsc acot asech acsch acoth sqrt cbrt abs ln log exp floor ceil round sign deg rad log2 int root '+
   'ipart fpart ceiling remain intdiv min max hypot mod ncr npr atan2 gcd lcm nsolve '+
-  'sumseq prodseq sum product nint integral nderivative derivative at linregmx linregbx').split(' '));
-const binder=/^(?:sumseq|prodseq|sum|product|nint|integral|nderivative|derivative|at)$/;
+  'linsolve polyroots cpolyroots real imag conj angle abs complex factor approx approxfraction approxrational decimal '+
+  'det ref rref identity diag augment colaugment transpose dim rowdim coldim trace norm inverse simult dotp crossp '+
+  'newmat newlist seq fill mean median variance varpop varsamp stddev stddevpop stddevsamp sorta sortd '+
+  'rand randint randnorm randbinom randmat randpoly randseed randbin randsamp list2mat mat2list unitv cumsum deltalist getlockinfo lock unlock clearaz nfmin nfmax rownorm colnorm rowswap rowadd mrow mrowadd gcd lcm numerator denominator properfrac '+
+  'sumseq prodseq sum product nint integral nderivative derivative at onevar twovar linregmx linregbx').split(' '));
+for(const name of [...distributionNames,...financeNames])builtins.add(name);
+const binder=/^(?:seq|sumseq|prodseq|sum|product|nint|integral|nderivative|derivative|at)$/;
 const normalized=source=>source.replace(/[∑Σ]/g,'sumseq').replace(/[∏Π]/g,'prodseq')
   .replaceAll('∫','nint').replaceAll('\uf008','nderivative');
 export const graphName=name=>/^f[1-9]\d?$/.test(name);
@@ -22,7 +30,7 @@ function validate(name,args,body) {
   if (!Array.isArray(args)||!args.length||args.length>6||!args.every(p=>validName(p)&&p!==name&&!graphName(p))||
       new Set(args).size!==args.length) throw Error('Use 1 to 6 different parameter names.');
   if (graphName(name)&&(args.length!==1||args[0]!=='x')) throw Error('Use x as the parameter for '+name+'(x).');
-  if (typeof body!=='string'||!body.trim()||body.length>240||/[;:{}\\"'\x00-\x08\x0a-\x1f<>]/.test(body)) invalid();
+  if (typeof body!=='string'||!body.trim()||body.length>240||/[;:{}\\"'\x00-\x08\x0a-\x1f]/.test(body)||/[<>]/.test(body)&&(!/\b(?:when|piecewise|not)\s*\(/i.test(body)||/<\/?[a-z][a-z0-9]*\s*>/i.test(body))) invalid();
 }
 export function readFunctions(raw) {
   const result={};
@@ -60,13 +68,13 @@ function argumentsAt(input,start) {
   let depth=0,from=start;
   for (let i=start;i<input.length;i++) {
     const c=input[i];
-    if (c==='(') depth++;
+    if ('([{'.includes(c)) depth++;
     else if (!depth&&(c===','||c===')')) {
       if (values.length>8) invalid();
       values.push(input.slice(from,i).trim());
       if (c===')') return {values,end:i+1};
       from=i+1;
-    } else if (c===')') depth--;
+    } else if (')]}'.includes(c)) depth--;
   }
   throw Error('Check the parentheses.');
 }
@@ -74,8 +82,9 @@ function argumentsAt(input,start) {
 // Expand only complete identifiers. Nested calls, decimal exponents,
 // juxtaposed factors and the variables of finite sums keep their meaning.
 export function expandFunctions(text,scope) {
+  if(scope.summary)text=text.replace(/\bstat\.([a-z0-9²]+)\b/gi,(_,key)=>'('+summaryValue(scope.summary,key)+')');
   const functions=scope.functions||{};
-  if (!Object.keys(functions).length) return expandStatistics(text,scope);
+  if (!Object.keys(functions).length) return expandTVM(expandStatistics(text,scope),scope);
   let remaining=3000,calls=0;
   const letters=raw=>raw.match(/[a-z][a-z0-9]*/gi)?.map(s=>s.toLowerCase())??[];
   const allocate=(expr,params)=>{
@@ -105,7 +114,8 @@ export function expandFunctions(text,scope) {
       const param=params.get(name);
       const fn=Object.hasOwn(functions,name)?functions[name]:null;
       const opening=/^\s*\(/.exec(source.slice(tokens.lastIndex));
-      const scoped=opening&&binder.test(name);
+      const scoped=opening&&binder.test(name)&&
+        !(['sum','product'].includes(name)&&argumentsAt(source,tokens.lastIndex+opening[0].length).values.length===1);
       if (!param&&!(fn&&opening)&&!scoped) continue;
       output+=source.slice(end,token.index);
       if (param) {
@@ -145,7 +155,7 @@ export function expandFunctions(text,scope) {
     if (output.length>255) long();
     return output;
   }
-  return expandStatistics(visit(text,new Map(),[],0),scope);
+  return expandTVM(expandStatistics(visit(text,new Map(),[],0),scope),scope);
 }
 
 export function proposed(scope,name,fn) {

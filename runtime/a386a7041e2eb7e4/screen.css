@@ -1105,7 +1105,7 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #screen [data-pointer].highlight {outline-color:white;}
 .app-bar[data-app=notes] { --accent-line:#e39225; }
 .app-bar[data-app=data] { --accent-line:#8abd17; }
-.app-bar.scratch {background:#dedede;color:#111;--accent-line:#b8b8b8; padding-left:4cqw;}
+.app-bar.scratch {background:#dedede;color:#111;--accent-line:#8e8ba2; padding-left:4cqw;}
 .app-bar.scratch[data-app=graph],.app-bar.scratch[data-app=table] {--accent-line:#299cc3;}
 .app-bar.scratch .battery {border-color:#161616; box-shadow:inset 0 0 0 .28cqw white;}
 .app-bar.scratch .battery::before {background:#161616;}
@@ -1147,39 +1147,46 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 }
 #display .lcd-tabs button:hover:not(.active) {color:#006ebb;}
 #display .lcd-tabs button svg {height:5cqw;width:5cqw;}
+#display .scratch .lcd-tabs button svg {width:5.55cqw;height:5.55cqw;}
+#display .scratch button[data-cmd=angle] {font:540 3.36cqw/1 var(--type);letter-spacing:.04em;}
+#display .scratch .doc-title {font-size:4.32cqw;letter-spacing:.01em;}
 #display .lcd-tabs button.arrow {
   padding:0; width:3.3cqw; border:0; color:#2bb0d7; background:none;
 }
 #display .lcd-tabs button.arrow:disabled {color:#979797;opacity:1;}
 #display .lcd-tabs .arrow::after {content:""; border:1.7cqw solid transparent; border-right-color:currentColor; border-left:0;}
 #display .lcd-tabs .arrow:last-child::after {transform:rotate(180deg);}
-.paper { position:relative; height:calc(100% - 8.44cqw); display:flex; flex-direction:column; --rail:max(11px,4.25cqw); }
+.paper { position:relative; height:calc(100% - 8.44cqw); display:flex; flex-direction:column; --rail:max(11px,4.375cqw); }
 .tape { overflow-y:auto; min-height:0; scrollbar-width:none; overscroll-behavior:contain; }
 .tape::-webkit-scrollbar {display:none;}
 .history-rail {display:none;}
-.paper.scrolling .history-rail {
+.paper:has(.history) .history-rail {
   position:absolute;inset:0 0 0 auto;width:var(--rail);display:flex;flex-direction:column;
   background:#eee;box-shadow:inset .26cqw 0 #ccc;
 }
-.paper.scrolling .entry {margin-right:var(--rail);}
+.paper:has(.history) .entry {margin-right:var(--rail);}
+.paper:not(.scrolling) .history-rail > div {pointer-events:none;}
+.paper:not(.scrolling) .history-rail i {display:none;}
 #display .history-rail button {font:3cqw/1 Arial,sans-serif;color:#141414;min-height:4.1cqw;flex:none;}
-#display .history-rail button:disabled {opacity:.45;}
+#display .history-rail button:disabled {opacity:.25;}
 .history-rail > div {position:relative;flex:1;touch-action:none;cursor:pointer;}
 .history-rail i {
   position:absolute;left:23%;width:56%;border-radius:.18cqw;background:#aaa;cursor:grab;
 }
 .history-rail i:active {background:#777;cursor:grabbing;}
 #display .history {
-  width:100%; padding:.95cqw 1.2cqw 1.25cqw;
+  width:100%; min-height:10cqw; padding:1.6cqw calc(var(--rail) + 2.5cqw) 1.8cqw 1.85cqw;
   display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between;
-  border-bottom:.32cqw solid #8e8e8e;
-  color:black;
-  font:5.34cqw/1.15 var(--math);
+  border:0; color:black;
+  font:5.22cqw/1.18 var(--math);
   overflow-wrap:anywhere;
 }
 .history > span {max-width:100%; text-align:left; white-space:pre-wrap; margin-inline-end:2cqw;}
 .history output {color:#000; max-width:100%; text-align:right; margin-left:auto; overflow-wrap:anywhere;}
-#display .scrolling .history {padding-right:calc(var(--rail) + 1cqw);}
+#display .history:nth-child(odd) {background:#f7f7f7;}
+#display .history:is(:hover,:focus-visible) {background:#e7f0fa;}
+#display .paper .entry {padding-left:2.05cqw;color:#080808;}
+#display .paper .entry-text {font-size:5.22cqw;}
 #display .paper .whole,#display :is(.entry,.history) mark {background:#343464;color:white;}
 #display .history :is(output,span)[data-cmd]:active {background:#343464;color:#fff;}
 #display .history .whole sup {color:inherit;}
@@ -1447,12 +1454,56 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
   border:.15cqw solid #ddd; font:4.5cqw/1 var(--math); display:block;
   text-align:center; white-space:nowrap; letter-spacing:-.07em;
 }
-#display .lcd-popup .template-grid button:is(:nth-child(6),:nth-child(9)) {font-size:2.55cqw;}
-#display .lcd-popup .template-grid button .ratio {font-size:2.85cqw;margin:0;}
-#display .lcd-popup .template-grid .operator-icon {font-size:1.08em;}
-#display .template-grid button > sup { margin-left:.02em; }
-#display .template-grid .ratio { font-size:.78em; }
+#display .template-grid .form-glyph,#display .compact-catalog .form-glyph {
+  display:block;width:5.9cqw;height:5.9cqw;margin:auto;font-family:var(--math);letter-spacing:0;
+}
+#display .catalog .form-glyph {display:block;width:8.1cqw;height:8.1cqw;}
+#display .math-system .otherwise {font:400 .78em/1 var(--type);}
+#display .lcd-popup[data-menu=comparisons] {
+  inset:26cqw auto auto 50%;transform:translateX(-50%);width:73cqw;
+}
+#display .lcd-popup[data-menu=comparisons] > div {display:grid;grid-template-columns:repeat(5,1fr);}
+#display .lcd-popup[data-menu=comparisons] button {justify-content:center;font:5.5cqw/1 var(--math);height:8.2cqw;padding:0;}
+#display .lcd-popup[data-menu=comparisons] small {display:none;}
 #display #program-screen {display:block;width:100%;height:100%;image-rendering:pixelated;cursor:pointer;}
+
+/* Delimiters stretch to the full height of a system or matrix.
+   Keep a single focusable math field per entry, even with nested ratios. */
+#display :is(.math-matrix,.math-system) {
+  display:inline-flex;position:relative;vertical-align:middle;line-height:1.05;
+  margin:.1em .08em;padding:.04em .28em;min-width:max-content;
+}
+#display .math-matrix::before,#display .math-matrix::after {
+  position:absolute;content:"";top:0;bottom:0;width:.19em;border:.067em solid currentColor;
+}
+#display .math-matrix::before {left:0;border-right:0;}
+#display .math-matrix::after {right:0;border-left:0;}
+#display .math-system {padding-left:.54em;}
+#display .math-system > svg {
+  position:absolute;left:0;top:0;width:.5em;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;
+}
+#display .math-grid {display:table;border-spacing:.2em .14em;}
+#display .math-row {display:table-row;}
+#display .math-row > span {display:table-cell;text-align:center;vertical-align:middle;white-space:nowrap;}
+#display .math-system .math-row > span {text-align:left;}
+#display .math-grid :is(.math-field,.ratio) {line-height:1.04;}
+#display .entry:has(.math-grid) {align-items:safe center;}
+#display .history > :is(output,span):has(.math-grid) {
+  display:block;overflow-x:auto;overscroll-behavior-x:contain;white-space:nowrap;
+  text-align:left;scrollbar-width:thin;scrollbar-color:#777 #eee;min-width:0;
+}
+#display .history .more-right {box-shadow:inset -.58cqw 0 #3b5a92;}
+#display .history .more-left {box-shadow:inset .58cqw 0 #3b5a92;}
+#display .history .more-left.more-right {box-shadow:inset -.58cqw 0 #3b5a92,inset .58cqw 0 #3b5a92;}
+#display .history > output:has(.math-grid) {padding:0 .7cqw .45cqw;}
+#display .paper .entry:has(.math-grid) {max-height:min(42cqw,95%);}
+#display .paper .entry .caret {background:linear-gradient(to bottom,#d1211b 0 22%,#111 22%);width:.36cqw;height:5.75cqw;}
+#display .paper .entry .math-field .caret {height:1.04em;}
+#display .paper .entry[aria-valuetext=""] .caret {background:#070707;height:4.15cqw;}
+#display .paper .entry .math-field.placeholder {border:.075em dashed #1f2630;background:white;min-width:.6em;}
+#display .paper .entry .math-field.placeholder:has(.caret) {border-color:#111;background:transparent;}
+#display .paper .entry sup:has(.caret) {border-bottom:.08em dotted #be1f18;}
+#display .paper .entry sup sup,#display .paper .history sup sup {font-size:.8em;}
 
 /* Page tabs, the Sorter and the layouts use the same 320 × 240 coordinate
    system as the Home screen. The enclosing LCD clips every application. */
@@ -1548,7 +1599,7 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #display .split .other-graph { display:block;height:100%; }
 #display .split .entry { min-height:7.3cqw; padding:0 1.3cqw; font-size:5cqw; line-height:7.3cqw; }
 .split .entry em,.split .caret { font-size:3.6cqw; }
-#display .split .history { font-size:5cqw; padding:1cqw 1.75cqw; }
+#display .split .history { font-size:5cqw; padding:1cqw calc(var(--rail) + 1.2cqw) 1cqw 1.75cqw; }
 .split #notes {font-size:4.45cqw;padding:0 1.5cqw;}
 #display .split .graph-input button { font-size:3.65cqw; min-width:11.8cqw; }
 #display .split .graph-input button:last-child { min-width:5.2cqw; }
@@ -1625,6 +1676,27 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 .data-entry .entry {min-width:0;flex:1;border-top:.35cqw solid #94a5b8;}
 .program-view #notes {background:white;flex:1;min-height:0;font:4.5cqw/1.25 monospace;white-space:pre;padding:1cqw;}
 .program-view pre {background:#eef5f9;border-top:.3cqw solid #9eaebc;color:#064698;max-height:35%;font:4.25cqw/1.2 monospace;padding:1cqw;overflow:auto;}
+
+/* The Calculator menu uses the entire LCD. Its second column starts at the
+   selected row and shifts upwards just far enough to fit. */
+#display .lcd-popup.calc-cascade[data-menu] {
+  inset:var(--menu-y,0) auto auto 0; transform:none; min-width:31cqw;
+  max-height:74.7cqw; max-width:99.3cqw; width:max-content;
+  font:400 4.88cqw/1 var(--type); letter-spacing:-.045cqw; filter:none; background:#f9f9f9;
+}
+#display .lcd-popup.calc-cascade[data-level="0"] {width:63.6cqw;}
+#display .lcd-popup.calc-cascade[data-level="1"] {right:.3cqw;left:auto;}
+#display .lcd-popup.calc-cascade[data-level="2"] {left:.32cqw;right:auto;}
+#display .calc-cascade[data-menu] button {padding-right:1.05cqw;min-height:6.25cqw;}
+#display .calc-cascade[data-menu] small {padding-left:.8cqw;width:5.45cqw;}
+#display .calc-cascade[data-menu] button i {padding-left:1.35cqw;font:4.35cqw/1 Arial;}
+#display .calc-cascade[data-menu] .menu-symbol {width:6.5cqw;background:#fcfcfc;}
+#display .calc-cascade[data-menu] .menu-symbol svg {width:5.55cqw;height:5.55cqw;}
+#display .calc-cascade[data-menu=actions] button:is(:nth-child(3),:nth-child(6),:nth-child(7)),
+#display .calc-cascade[data-menu=polynomials] button:nth-child(2) {border-top:.32cqw solid #bbb;}
+#display .calc-cascade[data-menu] button.highlight {background:#2478c9;color:white;}
+#display .calc-cascade[data-menu].behind button.highlight {color:black;background:#90c4ec;}
+#display .calc-cascade[data-menu] button.highlight:disabled {color:#666;background:#d9dde2;}
 
 /* A 320 × 240 catalog dialog. Help and the command list share the space
    below the tabs, keeping the instrument keys available throughout. */
@@ -2005,3 +2077,36 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #dialog form[aria-busy=true]:is(.boot,[data-panel=boot],[data-panel=add-system]) { pointer-events:none; }
 #dialog [data-panel=versions] label:not(.check) { grid-template-columns:29% minmax(0,1fr); }
 #dialog [data-panel=versions] :is(p,.check) { font-size:4cqw; }
+
+/* Compact Calculator assistants, in LCD units at every shell size. */
+#screen #dialog:has(.calc-panel) {width:87cqw;max-height:74.7cqw;}
+#screen #dialog:is([data-type=polynomial],[data-type=coefficients]) {width:67.5cqw;}
+#dialog:has(.calc-panel) .dialog-head h2 {font-size:4.55cqw;}
+#dialog:has(.calc-panel) #dialog-body {padding:1.85cqw 2cqw;}
+#dialog .calc-panel label {display:grid;grid-template-columns:46% minmax(0,1fr);align-items:center;gap:1.6cqw;}
+#dialog .calc-panel label>span:first-child {text-align:right;}
+#dialog .calc-panel p {margin:0;}
+#dialog .calc-panel .row {justify-content:flex-end;border-top:.32cqw solid #aaa;padding-top:1.6cqw;}
+#dialog .calc-panel .row button {flex:none;min-width:14cqw;}
+#dialog .calc-panel .stepper {display:flex;width:21cqw;height:7.8cqw;min-width:0;}
+#dialog .calc-panel .stepper>span {display:flex;flex:none;flex-direction:column;}
+#dialog .calc-panel .stepper button {font:3.2cqw/1 Arial;color:#111;background:#f2f2f2;padding:0;width:7.2cqw;height:3.9cqw;min-height:0;border-radius:0;border:.32cqw solid #333;border-left:none;}
+#dialog .calc-panel .stepper button:hover {color:white;background:#2077c9;}
+#dialog .calc-panel .stepper button+button {border-top:none;}
+#dialog .calc-panel[data-panel=coefficients] label {grid-template-columns:22% 1fr;}
+#dialog .calc-panel :is(.definition,.polynomial) {text-align:center;font:4.9cqw Times,serif;overflow-wrap:anywhere;}
+#dialog .calc-panel[data-panel=linear] p {font-size:4.1cqw;text-align:center;}
+#dialog .calc-panel[data-panel=linear] label {font-size:4.1cqw;}
+#dialog .calc-panel[data-panel=template-rows] label {grid-template-columns:60% 1fr;font-size:4.18cqw;}
+
+
+#screen #dialog[data-type=finance] {width:89.4cqw;}
+#dialog[data-type=finance] #dialog-body {padding:.6cqw 1cqw;}
+#dialog .calc-panel.tvm {gap:.8cqw;}
+#dialog .tvm-values {display:grid;gap:.28cqw;}
+#dialog .tvm-values label {grid-template-columns:18cqw minmax(0,1fr);gap:2.1cqw;font-size:4.19cqw;}
+#dialog .tvm-values input:not([type=checkbox]),#dialog .tvm-values select {font-size:4.12cqw;height:6.31cqw;padding-block:.05cqw;}
+#dialog .tvm-values label.solved {color:#0357ad;font-weight:700;}
+#dialog .tvm-values label.solved:after {content:"◆";position:absolute;left:1.2cqw;font-size:2.8cqw;}
+#dialog .calc-panel.tvm .row {padding-top:.75cqw;}
+#dialog .tvm-prompt {flex:1;padding-left:1.2cqw;font-size:4.08cqw;}

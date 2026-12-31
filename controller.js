@@ -10,12 +10,20 @@ const publicKeys=new Set(['Home','Escape','Backspace','Tab','Enter','Return','sc
   'select','ArrowLeft','ArrowRight','ArrowDown','ArrowUp','template','trig','catalog','var','pi',
   'square','exp','ten','neg','EE','flag','symbols','sqrt']);
 const ctrlKeys=new Set(['Enter','Backspace','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',
-  'i','t','g','m','z','y','n','s','1','2','3','4','6','7','8','9','/','square','neg','template','var','scratch','doc','exp','ten']);
+  'i','t','g','m','z','y','n','s','1','2','3','4','6','7','8','9','/','square','neg','template','var','scratch','doc','exp','ten','=','(',')']);
 const tools=new Set(['save','capture','settings','documents','help','profile','storage','shortcuts','mac-display','firmware','boot-options','os-versions','device-settings']);
+const examples=new Set(['1/2+1/3','nSolve(3x-7=5x-1,x)','sumSeq(k^2,k,1,10)','nCr(8,3)',
+  'linSolve({2x+y=1,x-y=0},{x,y})','inverse([[1,2][3,4]])','binomPdf(5,0.5,2)',
+  'mean({12,14,17,21})','sum(seq(1/n,n,1,3))','tvmPmt(60,6,12000,0,12,12)',
+  'cPolyRoots(x^2+1,x)','sin(dms(30,0,0))']);
+const graphExamples=new Set(['-4.9x^2+14x+2','piecewise(-x,x<0,x^2,x>=0)']);
+export const allowedExample=(text,graph)=>(graph?graphExamples:examples).has(text);
+export const validFormula=text=>typeof text==='string'&&text.length<=180&&!!text.trim()&&
+  /^[A-Za-z0-9_,.:=()+*/^!<>%\[\]{}|°π√²×÷−·ⅈ≤≥≠▶ '′″-]+$/.test(text);
 export function validKey(key,control=false) {
   if (typeof key!=='string' || key.length>12) return false;
   if (control) return ctrlKeys.has(key);
-  return publicKeys.has(key) || /^[a-z0-9 +*/().,=\-:^_!?<>]$/i.test(key);
+  return publicKeys.has(key) || /^[a-z0-9 +*/().,=\-:^_!?<>%\[\]{}|°π√²×÷−·ⅈ≤≥≠▶'′″]$/i.test(key);
 }
 export function permittedPeer(peer) {
   try {
@@ -163,8 +171,7 @@ export class Controller {
     if (kind==='host' && type==='example') {
       // Only known exercises can enter the Scratchpad. A template never
       // evaluates itself, runs a program, or replaces existing work.
-      const exercises=['1/2+1/3','-4.9x^2+14x+2','nSolve(3x-7=5x-1,x)','sumSeq(k^2,k,1,10)','nCr(8,3)'];
-      if (!exercises.includes(data.text) || !!data.graph!==(data.text===exercises[1]))
+      if (!allowedExample(data.text,data.graph))
         return fail('Unknown exercise. Open Programs again.');
       const calc=emu.calc;
       let blocked='';
@@ -197,10 +204,11 @@ export class Controller {
       return ok;
     }
     if (type==='insert' && emu.calc.sample) return fail('Press Esc to close the game first.');
-    if (type==='insert' && typeof data.text==='string' && /^[A-Za-z0-9_,.:=()+*/^!<>\- ]{1,180}$/.test(data.text)) {
+    if (type==='insert' && validFormula(data.text)) {
       if (emu.calc.page==='home' && !emu.calc.popup) emu.calc.show('calculate',0);
       if (!['calculate','graph'].includes(emu.calc.page) || emu.calc.popup)
         return fail('Open a Calculate or Graphs entry first.');
+      if (emu.calc.input.length+data.text.length-(emu.calc.anchor==null?0:emu.calc.selection.length)>240) return fail('Entry limit reached.');
       await emu.calc.enqueue(()=>emu.calc.insert(data.text));
       return ok;
     }

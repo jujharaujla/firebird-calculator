@@ -1,3 +1,5 @@
+import {readSummary} from './descriptive.js';
+import {readTVM} from './finance.js';
 import {readFunctions} from './functions.js';
 import {readBoxes} from './note-data.js';
 import {readAnswer,scalarAnswer} from './answer-data.js';
@@ -28,7 +30,7 @@ function readTable(raw) {
 
 export function newSheet(title = 'Scratchpad') {
   return {
-    title, history: [], vars: {}, ratios:{}, models:{}, functions:{}, stat:null, input: '', notes: '', boxes:[], noteStyle:{template:'plain',size:0,italic:false,bold:false,hidden:false}, last: 'calculate', sheet:emptySheet(),
+    title, history: [], vars: {}, ratios:{}, collections:{}, locks:[], tvm:null, summary:null, models:{}, functions:{}, stat:null, input: '', notes: '', boxes:[], noteStyle:{template:'plain',size:0,italic:false,bold:false,hidden:false}, last: 'calculate', sheet:emptySheet(),
     graph: { functions: ['', '', ''], drafts: ['', '', ''], index:0, points:[], relations:[], relation:-1, cx:0, cy:0, width:20, height:0,
       stepX:0, stepY:0, axes:true, grid:false, labels:true, entry:true, split:false, traceStep:0,
       relationStart:0, relationStep:1,values:readTable() },
@@ -64,7 +66,7 @@ function settingsFor(s={}) {
 }
 
 export function newPane(last='blank') {
-  const {title,modified,vars,ratios,models,functions,stat,...pane}=newSheet();
+  const {title,modified,vars,ratios,collections,locks,tvm,summary,models,functions,stat,...pane}=newSheet();
   pane.last=last;
   return pane;
 }
@@ -72,7 +74,7 @@ export function newPage(app='blank') {
   return {layout:1,active:0,x:50,y:50,panes:[newPane(app)]};
 }
 export function newProblem() {
-  return {name:'',page:0,vars:{},ratios:{},models:{},functions:{},stat:null,pages:[newPage()]};
+  return {name:'',page:0,vars:{},ratios:{},collections:{},locks:[],tvm:null,summary:null,models:{},functions:{},stat:null,pages:[newPage()]};
 }
 export function newBook(title,settings,source) {
   const problem=newProblem();
@@ -84,6 +86,10 @@ export function newBook(title,settings,source) {
     book.modified=old.modified;
     problem.vars=old.vars;
     problem.ratios=old.ratios;
+    problem.collections=old.collections??{};
+    problem.locks=old.locks??[];
+    problem.tvm=old.tvm??null;
+    problem.summary=old.summary??null;
     problem.models=old.models??{};
     problem.functions=old.functions??{};
     problem.stat=old.stat??null;
@@ -127,7 +133,7 @@ export function saveScratchpad(work,{calculate,graph,current}) {
   if (target?.problems.length>=30) throw Error('This document already has 30 problems. Choose New Document.');
   if (!target && work.documents.length>=51) throw Error('Save a backup and remove a document first.');
   const source=work.documents[0],problem=newProblem();
-  for (const key of ['vars','ratios','models','functions','stat']) problem[key]=structuredClone(source[key]);
+  for (const key of ['vars','ratios','collections','locks','tvm','summary','models','functions','stat']) problem[key]=structuredClone(source[key]);
   problem.pages=[];
   function add(app,fields) {
     const page=newPage(app);
@@ -152,7 +158,7 @@ export function clearScratchpad(work) {
   const scratch=work.documents[0],empty=newSheet();
   // Older backups can include other app data in slot zero. A request to
   // clear Calculate and Graph must leave unrelated notes and lists intact.
-  for (const key of ['input','history','graph','tableStart','tableStep','vars','ratios','models','functions','stat'])
+  for (const key of ['input','history','graph','tableStart','tableStep','vars','ratios','collections','locks','tvm','summary','models','functions','stat'])
     scratch[key]=empty[key];
   scratch.modified=Date.now();
 }
@@ -210,7 +216,15 @@ function readVariables(item) {
   const functions=readFunctions(item.functions),models=readModels(item.models);
   for (const name of Object.keys(vars)) delete functions[name];
   for (const name of Object.keys(functions)) delete models[name];
-  return {vars,ratios,models,functions,stat:readFit(item.stat)};
+  const collections={};
+  for(const [name,record] of Object.entries(item.collections??{})){
+    if(!/^[a-df-z]$/.test(name)||Object.hasOwn(vars,name)||Object.hasOwn(functions,name)) continue;
+    const row=readAnswer(record);
+    if(row?.list||row?.matrix||row?.complex||row?.system)collections[name]=row;
+  }
+  const locks=Array.isArray(item.locks)?[...new Set(item.locks.filter(k=>typeof k==='string'&&
+    [vars,functions,collections].some(obj=>Object.hasOwn(obj,k))))]:[];
+  return {vars,ratios,collections,locks,tvm:readTVM(item.tvm),summary:readSummary(item.summary)??null,models,functions,stat:readFit(item.stat)};
 }
 // Before named functions, graphs on different pages could use the same
 // slot for different curves. Keep both plots and migrate only unambiguous
@@ -302,7 +316,8 @@ function readPane(item,named) {
       const answer=readAnswer(row);
       if (!answer) return [];
       const fit=answer.v===null?null:readFit(row.fit);
-      return [{q:string(row.q),...answer,...(row.done===true?{done:true}:{}),...(fit?{fit}:{})}];
+      const summary=!fit&&answer.v!==null?readSummary(row.summary):null;
+      return [{q:string(row.q),...answer,...(row.done===true?{done:true}:{}),...(fit?{fit}:summary?{summary}:{})}];
     });
     doc.program.source=string(item.program?.source,12000);
     doc.program.output=string(item.program?.output,6000);

@@ -87,7 +87,7 @@ export function exactValue(source,variables={},answer='0/1') {
   const raw = source.trim().replace(/[∑Σ]/g,'sumseq').replace(/[∏Π]/g,'prodseq')
     .toLowerCase().replaceAll('×','*').replaceAll('·','*')
     .replaceAll('÷','/').replaceAll('−','-').replaceAll('²','^2').replaceAll('√','sqrt').replaceAll('**','^');
-  const tokens = raw.match(/\d+|[a-z]+|[^\s]/g) ?? [];
+  const tokens = raw.match(/<=|>=|<>|!=|==|\d+|[a-z]+|[^\s]/g) ?? [];
   let i=0,work=25000;
   const scope=new Map();
   const next=()=>tokens[i];
@@ -126,6 +126,52 @@ export function exactValue(source,variables={},answer='0/1') {
     if (!reverse) return value;
     return product?op('/',ratio(1n),value):ratio(-value.n,value.d);
   }
+  // Match the guest's lazy selection. Only exact, comparable numeric
+  // conditions qualify. Never infer a fraction by rounding the guest result.
+  function conditional(when,depth) {
+    const args=[];
+    let level=0,begin=i,closed=false;
+    for(;i<tokens.length;i++) {
+      if(tokens[i]==='(')++level;
+      if(!level&&(tokens[i]===','||tokens[i]===')')) {
+        args.push([begin,i]);begin=i+1;
+        if(tokens[i]===')'){closed=true;break;}
+      }
+      if(tokens[i]===')')--level;
+    }
+    if(!closed||args.length>(when?4:20)||depth>64)unsupported();
+    const after=i+1;
+    const test=([from,end])=>{
+      i=from;
+      if(end===i+1 && ['true','false'].includes(tokens[i])) return tokens[i]==='true';
+      let a=parse(0,depth);
+      if (i===end)return !!a.n;
+      let yes=true;
+      while (i<end) {
+        const sign=tokens[i++],b=parse(0,depth);
+        const diff=a.n*b.d-b.n*a.d;
+        const ok=sign==='<'?diff<0n:sign==='>'?diff>0n:sign==='≤'||sign==='<='?diff<=0n:
+          sign==='≥'||sign==='>='?diff>=0n:sign==='='||sign==='=='?diff===0n:
+          ['!=','≠','<>'].includes(sign)?diff!==0n:unsupported();
+        yes&&=ok;
+        a=b;
+      }
+      if(i!==end)unsupported();
+      return yes;
+    };
+    let selected;
+    if(when) selected=args[test(args[0])?1:2];
+    else for(let j=0;j<args.length;j+=2) {
+      const rule=args[j+1];
+      if (!rule||rule[0]===rule[1]||test(rule)){selected=args[j];break;}
+    }
+    if(!selected)unsupported();
+    i=selected[0];
+    const value=parse(0,depth);
+    if(i!==selected[1])unsupported();
+    i=after;
+    return value;
+  }
   function parse(min=0,depth=0) {
     if (--work<0 || depth>64 || i>=tokens.length) unsupported();
     const token = tokens[i++];
@@ -140,6 +186,7 @@ export function exactValue(source,variables={},answer='0/1') {
     } else if (/^\d+$/.test(token)) left=ratio(BigInt(token));
     else if (token==='ans') left=stored(answer);
     else if (/^[a-df-z]$/.test(token)) left=scope.get(token)??stored(variables[token]);
+    else if ((token==='when'||token==='piecewise')&&eat('('))left=conditional(token==='when',depth+1);
     else if (['sum','sumseq','product','prodseq'].includes(token) && eat('(')) {
       left=sequence(token.startsWith('p'),depth+1);
     }
@@ -166,4 +213,20 @@ export function exactValue(source,variables={},answer='0/1') {
     const r = parse();
     return i===tokens.length ? String(r.n)+'/'+String(r.d) : null;
   } catch { return null; }
+}
+
+// Matrices, lists and linear systems reuse the same reduced ratios as the
+// calculator. If either operand is approximate, the result is approximate.
+export function cellOp(a,symbol,b) {
+  if (typeof a==='string' && typeof b==='string') {
+    try {
+      const value=op(symbol,stored(a),stored(b));
+      return value.n+'/'+value.d;
+    } catch { /* Propagate as an approximate value if precision ran out. */ }
+  }
+  const x=typeof a==='string'?numeric(a):a,y=typeof b==='string'?numeric(b):b;
+  if (symbol==='/'&&y===0) throw Error('Cannot divide by zero.');
+  const v=symbol==='+'?x+y:symbol==='-'?x-y:symbol==='*'?x*y:symbol==='/'?x/y:symbol==='^'?x**y:NaN;
+  if (!Number.isFinite(v)) throw Error('Result out of range.');
+  return v;
 }

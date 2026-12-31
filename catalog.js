@@ -1,6 +1,8 @@
+import {distributions} from './distributions.js';
+import {distributionForm,linear} from './calc-panels.js';
 import { $, escape, dialog, close } from './ui.js';
 import { personalCatalog, glyph } from './artwork.js';
-import { templates, mathHTML } from './math-layout.js';
+import { templates, palette, templateIcon } from './math-layout.js';
 import { constants, unitRows, validUnit } from './units.js';
 
 const tabs=[
@@ -10,16 +12,38 @@ const tabs=[
 // Keep the portable directory limited to operations usable in this engine.
 const groups=[
   ['Number','abs ceil floor fPart gcd int intDiv iPart lcm max min mod remain round sign'],
-  ['Angle','deg rad'],
+  ['Angle','deg rad dms'],
+  ['Logic','piecewise system when not'],
   ['Trigonometry','acos acot acsc asec asin atan atan2 cos cot csc sec sin tan'],
   ['Hyperbolic','acosh acoth acsch asech asinh atanh cosh coth csch sech sinh tanh'],
   ['Powers & Roots','cbrt exp hypot ln log log2 root sqrt'],
-  ['Probability','nCr nPr'],
-  ['Algebra','nSolve'],
-  ['Calculus','nDerivative nInt sumSeq prodSeq'],
+  ['Fraction Tools','approx approxFraction approxRational denominator factor numerator properFrac'],
+  ['Complex','angle conj imag real'],
+  ['Probability','nCr nPr rand randBin randInt randMat randNorm randSamp'],
+  ['Distributions',distributions.map(row=>row[1]).join(' ')],
+  ['Algebra','nSolve linSolve polyRoots cPolyRoots'],
+  ['Calculus','nDerivative nInt sumSeq prodSeq nfMax nfMin'],
+  ['Matrix & Vector','det diag identity inverse transpose ref rref simult rowDim colDim rowNorm colNorm trace newMat augment colAugment list2mat mat2list dotP crossP norm unitV mRow mRowAdd rowAdd rowSwap'],
+  ['List Math','cumSum deltaList dim mean median newList product seq sortA sortD stdDevPop stdDevSamp sum varPop varSamp'],
+  ['Finance','tvmN tvmI tvmPV tvmPmt tvmFV npv irr eff nom'],
+  ['Variables','getLockInfo'],
 ];
 const argumentsFor={
-  nSolve:['Equation','Variable or guess'],
+  seq:['Expression','Variable','Low','High'],
+  when:['Condition','If true','If false'],not:['Condition'],piecewise:['Expression 1','Condition 1','Expression 2','Condition 2'],system:['Equation 1','Equation 2'],dms:['Degrees','Minutes','Seconds'],
+  nSolve:['Equation','Variable or guess'],linSolve:['Equations','Variables'],
+  polyRoots:['Polynomial','Variable'],cPolyRoots:['Polynomial','Variable'],
+  nfMax:['Expression','Variable','Lower bound','Upper bound'],nfMin:['Expression','Variable','Lower bound','Upper bound'],
+  det:['Square matrix'],identity:['Number of rows'],inverse:['Square matrix'],newMat:['Rows','Columns'],
+  randInt:['Lower bound','Upper bound'],randMat:['Rows','Columns'],randNorm:['Mean','Standard deviation'],
+  randBin:['Trials','Probability'],randSamp:['List','Trials'],newList:['Length'],
+  simult:['Coefficient matrix','Right side'],dotP:['Vector 1','Vector 2'],crossP:['Vector 1','Vector 2'],
+  rowAdd:['Matrix','Source row','Target row'],rowSwap:['Matrix','Row 1','Row 2'],mRow:['Factor','Matrix','Row'],
+  mRowAdd:['Factor','Matrix','Source row','Target row'],augment:['First','Second'],colAugment:['First','Second'],
+  tvmN:['I%','PV','Pmt','FV'],tvmI:['N','PV','Pmt','FV'],tvmPV:['N','I%','Pmt','FV'],
+  tvmPmt:['N','I%','PV','FV'],tvmFV:['N','I%','PV','Pmt'],npv:['Rate','First flow','Other flows'],
+  irr:['First flow','Other flows'],eff:['Nominal rate','CpY'],nom:['Effective rate','CpY'],
+  ...Object.fromEntries(distributions.map(([,cmd,labels])=>[cmd,labels.split(',')])),
   atan2:['y','x'],gcd:['Integer 1','Integer 2'],lcm:['Integer 1','Integer 2'],min:['Value 1','Value 2'],
   max:['Value 1','Value 2'],log:['Value','Base'],root:['Value','Index'],hypot:['Leg 1','Leg 2'],
   mod:['Dividend','Divisor'],remain:['Dividend','Divisor'],intDiv:['Dividend','Divisor'],
@@ -35,14 +59,23 @@ const definition={
   intDiv:'Integer division',iPart:'Integer part',fPart:'Fractional part',sign:'Sign',
   deg:'Radians to degrees',rad:'Degrees to radians',root:'Nth root',cbrt:'Cube root',sqrt:'Square root',
   ln:'Natural logarithm',log:'Logarithm',log2:'Binary logarithm',exp:'Exponential',hypot:'Hypotenuse',
+  det:'Determinant',identity:'Identity matrix',ref:'Row-echelon form',rref:'Reduced row-echelon form',
+  seq:'Sequence of values',
+  when:'Choose a value by condition',not:'Logical negation',system:'Group equations',piecewise:'Evaluate a piecewise function',dms:'Degrees, minutes, seconds',
+  linSolve:'Solve a linear system',polyRoots:'Real polynomial roots',cPolyRoots:'Complex polynomial roots',
+  nfMax:'Numerical function maximum',nfMin:'Numerical function minimum',randBin:'Random binomial',
+  randInt:'Random integer',tvmPmt:'Payment',tvmN:'Payment periods',tvmI:'Annual rate',
+  tvmFV:'Future value',tvmPV:'Present value',...Object.fromEntries(distributions.map(([title,cmd])=>[cmd,title])),
   nSolve:'Numerical solve',nCr:'Combinations',nPr:'Permutations',
   nDerivative:'Numerical derivative',nInt:'Definite integral',sumSeq:'Sum of a sequence',prodSeq:'Product of a sequence',
 };
-const examples={nSolve:'nSolve(3x−7=5x−1,x) = −3.',gcd:'gcd(27,18) = 9',nCr:'nCr(5,2) = 10',root:'root(27,3) = 3',abs:'abs(−4) = 4',
+const examples={det:'det([[1,2][3,4]]) = −2',polyRoots:'polyRoots(x²−4,x) = {−2,2}',
+  linSolve:'linSolve({x+y=3,x−y=1},{x,y}) = {2,1}',mean:'mean({4,6,7}) = 17/3',
+  rand:'rand() or rand(Trials)',nSolve:'nSolve(3x−7=5x−1,x) = −3.',gcd:'gcd(27,18) = 9',nCr:'nCr(5,2) = 10',root:'root(27,3) = 3',abs:'abs(−4) = 4',
   log:'log(8,2) = 3',sqrt:'sqrt(25) = 5',cos:'cos(0) = 1',sin:'sin(0) = 0',hypot:'hypot(3,4) = 5'};
 const functions=groups.flatMap(([category,list])=>list.split(' ').map(name=>{
   const token=name+'(', args=argumentsFor[name];
-  const syntax=name==='log'?'log(Value [, Base])':name==='round'?'round(Value [, Digits])':
+  const syntax=name==='rand'?'rand([Trials])':name==='log'?'log(Value [, Base])':name==='round'?'round(Value [, Digits])':
     name==='nSolve'?'nSolve(Eqn, Var [= Guess] [, Lower, Upper])':
     name==='nDerivative'?'nDerivative(Expr, Var=Value [, Order])':token+(args?.join(', ')??'Expr')+')';
   return {label:token,category,token,help:syntax+'\n'+(examples[name]??definition[name]??category)};
@@ -61,7 +94,7 @@ const basic=[
 ].sort((a,b)=>a.label.localeCompare(b.label,'en'));
 const math=[...functions,...regressions].map(r=>({...r,label:definition[r.token.slice(0,-1)]??r.label}));
 const aliases={'ceiling(':'ceil(','√(':'sqrt(',Ans:'ans','∑(':'sumSeq(','Σ(':'sumSeq(','∏(':'prodSeq(',
-  'Π(':'prodSeq(','product(':'prodSeq(','∫(':'nInt(','integral(':'nInt(','derivative(':'nDerivative(','d/dx(':'nDerivative('};
+  'Π(':'prodSeq(', '∫(':'nInt(','integral(':'nInt(','derivative(':'nDerivative(','d/dx(':'nDerivative('};
 for (const name of ['sin','cos','tan','sec','cot','csc']) for (const suffix of ['','h']) {
   const fn=name+suffix;
   aliases['arc'+fn+'(']=aliases[fn+'⁻¹(']='a'+fn+'(';
@@ -74,11 +107,16 @@ const symbolList=[
   ['×','*','Multiply'],['÷','/','Divide'],['−','-','Subtract'],['!','!','Factorial'],['%','%','Percent'],
   [':=',':=','Store value'],['→','→','Store to variable'],['▶','▶','Convert units'],['ᴇ','E','Scientific notation'],
   ['(', '(', 'Open parenthesis'],[')',')','Close parenthesis'],['+','+','Add'],['^','^','Power'],[',',',','Argument separator'],
-  ['=','=','Equals'],['∞','∞','Infinity'],['°','°','Degree'],['≤','≤','Less than or equal'],['≥','≥','Greater than or equal'],
+  ['=','=','Equals'],['ⅈ','ⅈ','Imaginary unit'],['{','{','Begin list'],['}','}','End list'],['[','[','Begin matrix'],[']',']','End matrix'],['°','°','Degree'],['≤','≤','Less than or equal'],['≥','≥','Greater than or equal'],
+  ['≠','≠','Not equal'],['<','<','Less than'],['>','>','Greater than'],['|','|','Substitute'],['∞','∞','Infinity'],
   ...Array.from('αβγδεζηθικλμνξοπρστυφχψωΔΣΩ').map(name=>[name,name,'Greek letter '+name]),
-].map(([label,token,help],i)=>({label,token,help,textOnly:i>=20}));
-const portableTemplates=templates.map(([name,token],index)=>({label:name,token,help:name,index}));
-const templateMap={182:0,181:3,196:1,190:2,179:8,186:5,172:4,198:12,193:13,183:14,178:15,261:16,259:17};
+].map(([label,token,help],i)=>({label,token,help,textOnly:i>=32}));
+const portableTemplates=palette.map(index=>{
+  const [name,token]=templates[index];
+  return {label:name,token,help:name,index};
+});
+const templateMap={182:0,181:3,196:1,190:2,179:8,186:5,172:4,198:12,193:13,183:14,178:15,261:16,259:17,
+  192:18,189:19,180:20,188:21,255:22,171:23,169:24,170:25,191:26};
 const arithmetic=new Set(['Define ','DelVar ','π','e','ans','^','!','%','▶','+','-','*','/','→',':=','=',...functions.map(r=>r.token)]);
 const unitList=[{label:'Conversion Assistant',token:'',help:'Choose compatible units'},...unitRows()];
 function prepare(row,tab) {
@@ -163,7 +201,7 @@ export class Catalog {
       <button type="submit" class="primary">OK</button></div></form>`,data=>{
       const args=row.args.map((_,i)=>data.get('v'+i).trim());
       if (!args.every(Boolean)) throw Error('Complete the arguments.');
-      if (args.length===4 && !/^[a-df-z]$/i.test(args[1])) throw Error('Use one letter other than e.');
+      if (['nDerivative(','nInt(','sumSeq(','prodSeq(','nfMin(','nfMax('].includes(row.token) && !/^[a-df-z]$/i.test(args[1])) throw Error('Use one letter other than e.');
       if (derivative) {
         if (!/^[12]$/.test(args[3])) throw Error('Order must be 1 or 2.');
         if (args[3]==='1') args.pop();
@@ -221,7 +259,16 @@ export class Catalog {
       this.calc.popup=null;
       return this.calc.addTemplate(row.index);
     }
-    if (this.calc.wizards && row.args && !this.calc.editingText) return this.wizard(row);
+    if (this.calc.wizards && row.args && !this.calc.editingText) {
+      if(this.calc.page==='calculate') {
+        const index=distributions.findIndex(([,name])=>row.token===name+'(');
+        if(index!==-1||row.token==='linSolve(') {
+          this.calc.popup=null;this.calc.render();
+          return index!==-1?distributionForm(this.calc,index):linear(this.calc);
+        }
+      }
+      return this.wizard(row);
+    }
     const number=Object.hasOwn(constants,row.token)?constants[row.token][0]:null;
     this.insert(number!=null?'('+number+')':row.token);
   }
@@ -284,7 +331,7 @@ export class Catalog {
       const template=tab===4;
       const label=escape(r.label);
       const marker=r.folder?(r.open?'−':'+'):'';
-      const fallback=r.index!=null?(r.index===3||r.index===6?'x':'')+mathHTML(templates[r.index][1]):label;
+      const fallback=r.index!=null?templateIcon(r.index):label;
       const content=template?glyph('form'+r.id,fallback):label;
       const guide=r.args||r.wizard?glyph('wizard','✳'):'';
       return `<button data-cmd="catalog:item:${i}" aria-label="${label}" aria-selected="${i===this.index}" role="option"

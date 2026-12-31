@@ -92,7 +92,7 @@
 #display .split .other-graph { display:block;height:100%; }
 #display .split .entry { min-height:7.3cqw; padding:0 1.3cqw; font-size:5cqw; line-height:7.3cqw; }
 .split .entry em,.split .caret { font-size:3.6cqw; }
-#display .split .history { font-size:5cqw; padding:1cqw 1.75cqw; }
+#display .split .history { font-size:5cqw; padding:1cqw calc(var(--rail) + 1.2cqw) 1cqw 1.75cqw; }
 .split #notes {font-size:4.45cqw;padding:0 1.5cqw;}
 #display .split .graph-input button { font-size:3.65cqw; min-width:11.8cqw; }
 #display .split .graph-input button:last-child { min-width:5.2cqw; }
@@ -169,3 +169,24 @@
 .data-entry .entry {min-width:0;flex:1;border-top:.35cqw solid #94a5b8;}
 .program-view #notes {background:white;flex:1;min-height:0;font:4.5cqw/1.25 monospace;white-space:pre;padding:1cqw;}
 .program-view pre {background:#eef5f9;border-top:.3cqw solid #9eaebc;color:#064698;max-height:35%;font:4.25cqw/1.2 monospace;padding:1cqw;overflow:auto;}
+
+/* The Calculator menu uses the entire LCD. Its second column starts at the
+   selected row and shifts upwards just far enough to fit. */
+#display .lcd-popup.calc-cascade[data-menu] {
+  inset:var(--menu-y,0) auto auto 0; transform:none; min-width:31cqw;
+  max-height:74.7cqw; max-width:99.3cqw; width:max-content;
+  font:400 4.88cqw/1 var(--type); letter-spacing:-.045cqw; filter:none; background:#f9f9f9;
+}
+#display .lcd-popup.calc-cascade[data-level="0"] {width:63.6cqw;}
+#display .lcd-popup.calc-cascade[data-level="1"] {right:.3cqw;left:auto;}
+#display .lcd-popup.calc-cascade[data-level="2"] {left:.32cqw;right:auto;}
+#display .calc-cascade[data-menu] button {padding-right:1.05cqw;min-height:6.25cqw;}
+#display .calc-cascade[data-menu] small {padding-left:.8cqw;width:5.45cqw;}
+#display .calc-cascade[data-menu] button i {padding-left:1.35cqw;font:4.35cqw/1 Arial;}
+#display .calc-cascade[data-menu] .menu-symbol {width:6.5cqw;background:#fcfcfc;}
+#display .calc-cascade[data-menu] .menu-symbol svg {width:5.55cqw;height:5.55cqw;}
+#display .calc-cascade[data-menu=actions] button:is(:nth-child(3),:nth-child(6),:nth-child(7)),
+#display .calc-cascade[data-menu=polynomials] button:nth-child(2) {border-top:.32cqw solid #bbb;}
+#display .calc-cascade[data-menu] button.highlight {background:#2478c9;color:white;}
+#display .calc-cascade[data-menu].behind button.highlight {color:black;background:#90c4ec;}
+#display .calc-cascade[data-menu] button.highlight:disabled {color:#666;background:#d9dde2;}

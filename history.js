@@ -71,6 +71,14 @@ export class History {
   }
   horizontal(right,shift) {
     if (!shift) {
+      const active=document.querySelector('#display .tape .recalled');
+      if (active&&active.scrollWidth>active.clientWidth+1) {
+        const end=active.scrollWidth-active.clientWidth;
+        if ((right&&active.scrollLeft<end-1)||(!right&&active.scrollLeft>1)) {
+          active.scrollLeft+=Math.max(22,active.clientWidth*.68)*(right?1:-1);
+          return;
+        }
+      }
       this.result=right;
       this.anchor=null;
     } else {
@@ -116,9 +124,13 @@ export class History {
     if (!tape) return;
     const paper=tape.parentElement, rail=paper.querySelector('.history-rail');
     const track=rail.children[1], thumb=track.firstElementChild;
+    const longRows=tape.querySelectorAll('.history > :is(output,span):has(.math-grid)');
     const position=()=>{
       const max=tape.scrollHeight-tape.clientHeight;
-      if (max<=0) return;
+      if (max<=0) {
+        rail.firstElementChild.disabled=rail.lastElementChild.disabled=true;
+        return;
+      }
       const h=Math.max(12,track.clientHeight*tape.clientHeight/tape.scrollHeight);
       thumb.style.height=h+'px';
       thumb.style.top=(track.clientHeight-h)*tape.scrollTop/max+'px';
@@ -127,6 +139,15 @@ export class History {
     };
     const fit=()=>{
       paper.classList.toggle('scrolling',tape.scrollHeight>tape.clientHeight);
+      for (const cell of longRows) {
+        const update=()=>{
+          const edge=cell.scrollWidth-cell.clientWidth;
+          cell.classList.toggle('more-right',cell.scrollLeft<edge-1);
+          cell.classList.toggle('more-left',cell.scrollLeft>1);
+        };
+        cell.onscroll=update;
+        update();
+      }
       const active=tape.querySelector('.recalled');
       if (active) {
         const row=active.getBoundingClientRect(), box=tape.getBoundingClientRect();

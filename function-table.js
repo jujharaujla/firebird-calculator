@@ -1,5 +1,5 @@
 import {$,dialog,close,escape} from './ui.js';
-import {clamp,format,complete,graphColors,tableRows,askedValues} from './workspace.js';
+import {clamp,format,pretty,complete,graphColors,tableRows,askedValues} from './workspace.js';
 import {mathHTML} from './math-layout.js';
 
 const buttons='<div class="row"><button class="primary" type="submit">OK</button><button type="button" data-action="cancel">Cancel</button></div>';
@@ -218,10 +218,15 @@ export class FunctionTable {
       return `<td data-cmd="values:cell:${row}:${col}" aria-selected="${selected}" title="${label}" class="${/^−?\d+$/.test(label)?'integer':''}">${label}</td>`;
     };
     const head=fn===undefined?'Choose…':name(fn)+':=';
-    const formula=fn===undefined?'':mathHTML(g.functions[fn]);
+    const raw=fn===undefined?'':g.functions[fn];
+    const math=mathHTML(raw);
+    // The header has room for a single line. Show a compact identifier
+    // for a tall template and keep the entire editable formula on tap.
+    const tall=/class="(?:math-system|math-matrix|ratio|bounded|diff)/.test(math);
+    const formula=tall?escape(/^piecewise\(/i.test(raw)?'piecewise(…)':pretty(raw)):math;
     node.innerHTML=`<table><thead><tr><th data-cmd="values:settings">x</th>
       <th style="color:${graphColors[fn]??'#202020'}"><div data-cmd="values:choose">${head} <small>▾</small></div>
-      <div class="value-formula" data-cmd="values:${fn===undefined?'choose':'edit'}">${formula}</div></th></tr></thead>
+      <div class="value-formula" title="${escape(raw)}" data-cmd="values:${fn===undefined?'choose':'edit'}">${formula}</div></th></tr></thead>
       <tbody>${x.map((v,r)=>`<tr>${cell(v,r,0)}${cell(y[r],r,1)}</tr>`).join('')}</tbody></table>`;
     const selected=(t.column?y:x)[t.row];
     const status=node.parentElement.querySelector('.value-footer button');

@@ -13,6 +13,9 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
   // Splitting the page compresses the horizontal axis. Keep screen fonts,
   // window bounds, trace indices and the ARM sample grid unchanged.
   const N=sampleCount-1,W=width,dx=W/N;
+  // SVG textLength sets the advance width. Firefox also includes glyph
+  // overhang and the white halo in the clickable bounds at small scales.
+  const inset=10;
   const H=clamp(height,42,1180);
   const scale=W/graph.width;
   const h=graph.height||graph.width*H/N, vscale=H/h;
@@ -85,11 +88,19 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
     }
     if (segments) paths += `<path stroke="${graphColors[j]}" stroke-width="${trace!==null&&j===graph.index?2.8:1.36}" d="${segments}"/>`;
     if (!graph.functions[j] || !segments || graph.labels===false || occupied.length>=7) return;
-    const name='f'+(j+1)+'(x)='+pretty(graph.functions[j]).replaceAll('^2','²').replaceAll('^3','³');
-    const limit=W<240?17:30;
-    const title=name.length>limit?name.slice(0,limit-1)+'…':name;
-    const width=Math.min(W<240?W*.41:W-6,title.length*6.4);
-    const fit=title.length*6.4>width?`textLength="${width}" lengthAdjust="spacingAndGlyphs" `:'';
+    const prefix='f'+(j+1)+'(x)=';
+    const formula=pretty(graph.functions[j]).replace(/\^([0-9]+)(?![\d.])/g,(_,power)=>
+      power.replace(/\d/g,n=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+n])).replaceAll('<=','≤').replaceAll('>=','≥').replaceAll('!=','≠');
+    const name=prefix+formula;
+    // Keep the complete expression available to a screen reader and on
+    // click. A long definition gets a compact, bounded label in the plot.
+    const limit=W<240?12:26;
+    const compact=/^(piecewise|when)\(/i.exec(formula)?.[1];
+    const title=name.length<=limit?name:W<240?prefix.slice(0,-1):
+      compact?prefix+compact+'(…)':name.slice(0,limit-1)+'…';
+    const em=Array.from(title).reduce((s,c)=>s+(/[ilft()²³.]/.test(c)?.33:/[mwWMπ…]/.test(c)?.84:.52),0);
+    const width=Math.min(W<240?W*.46:W-2*inset,Math.ceil(em*14.5));
+    const fit=`aria-label="Edit ${escape(name)}" textLength="${width}" lengthAdjust="spacingAndGlyphs" `;
     let fallback;
     let placed=false;
     for (const direction of [j%2?-1:1,j%2?1:-1]) {
@@ -97,7 +108,7 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
         const d=(k+(W<240?40:28))%161;
         const i=160+direction*d, ordinate=y0-values[i]*vscale;
         if (!Number.isFinite(ordinate)||ordinate<1||ordinate>H-1) continue;
-        const x=clamp(i*dx+(direction<0?-width-10:10),3,W-width-3);
+        const x=clamp(i*dx+(direction<0?-width-10:10),inset,W-width-inset);
         const lo=Math.floor(x/dx),hi=Math.ceil((x+width)/dx);
         // Prefer the inside of the plot. Try both sides of the line and
         // avoid axes, the trace cursor and earlier annotations.
@@ -155,13 +166,13 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
       const labelText=row.text.length>33?row.text.slice(0,32)+'…':row.text;
       // Pick an outlying point where the caption clears the axes, controls
       // and previous captions. When the pane fills up, keep the graph readable.
-      const width=labelText.length*6.9;
+      const width=Math.min(W-2*inset,Math.ceil(labelText.length*6.6));
       let best=null;
       for (const [px,py] of candidates) {
         for (const side of [1,-1]) {
           const x=side>0?px+5:px-5-width;
           const y=py+(py<y0?-4:13);
-          if (x<3 || x+width>W-3 || y<16 || y>H-7 || (x<68&&y<33)) continue;
+          if (x<inset || x+width>W-inset || y<16 || y>H-7 || (x<68&&y<33)) continue;
           if (Math.abs(y-y0-4)<15 || occupied.some(top=>Math.abs(y-top)<16)) continue;
           const crosses=x<x0+3&&x+width>x0-3;
           const score=Math.abs(px-W/2)*.64+Math.abs(py-H/2)+(side===1?px-W/2:W/2-px)*.5
@@ -171,7 +182,7 @@ export function graphSVG(graph, curves, trace, marker=null, height=181, relation
       }
       if (best) {
         const {x,y,side}=best;
-        labels+=`<text data-cmd="${cmd}" x="${(side===1?x:x+width).toFixed(2)}" y="${y.toFixed(2)}" text-anchor="${side===1?'start':'end'}" font-family="TI-Nspire Sans,Arial,sans-serif" font-size="12" fill="${color}" stroke="white" stroke-width="2" paint-order="stroke">${escape(labelText)}</text>`;
+        labels+=`<text data-cmd="${cmd}" aria-label="Edit ${title}" textLength="${width}" lengthAdjust="spacingAndGlyphs" x="${(side===1?x:x+width).toFixed(2)}" y="${y.toFixed(2)}" text-anchor="${side===1?'start':'end'}" font-family="TI-Nspire Sans,Arial,sans-serif" font-size="12" fill="${color}" stroke="white" stroke-width="2" paint-order="stroke">${escape(labelText)}</text>`;
         occupied.push(y);
       }
     }

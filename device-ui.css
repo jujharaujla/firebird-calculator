@@ -282,3 +282,36 @@
 #dialog form[aria-busy=true]:is(.boot,[data-panel=boot],[data-panel=add-system]) { pointer-events:none; }
 #dialog [data-panel=versions] label:not(.check) { grid-template-columns:29% minmax(0,1fr); }
 #dialog [data-panel=versions] :is(p,.check) { font-size:4cqw; }
+
+/* Compact Calculator assistants, in LCD units at every shell size. */
+#screen #dialog:has(.calc-panel) {width:87cqw;max-height:74.7cqw;}
+#screen #dialog:is([data-type=polynomial],[data-type=coefficients]) {width:67.5cqw;}
+#dialog:has(.calc-panel) .dialog-head h2 {font-size:4.55cqw;}
+#dialog:has(.calc-panel) #dialog-body {padding:1.85cqw 2cqw;}
+#dialog .calc-panel label {display:grid;grid-template-columns:46% minmax(0,1fr);align-items:center;gap:1.6cqw;}
+#dialog .calc-panel label>span:first-child {text-align:right;}
+#dialog .calc-panel p {margin:0;}
+#dialog .calc-panel .row {justify-content:flex-end;border-top:.32cqw solid #aaa;padding-top:1.6cqw;}
+#dialog .calc-panel .row button {flex:none;min-width:14cqw;}
+#dialog .calc-panel .stepper {display:flex;width:21cqw;height:7.8cqw;min-width:0;}
+#dialog .calc-panel .stepper>span {display:flex;flex:none;flex-direction:column;}
+#dialog .calc-panel .stepper button {font:3.2cqw/1 Arial;color:#111;background:#f2f2f2;padding:0;width:7.2cqw;height:3.9cqw;min-height:0;border-radius:0;border:.32cqw solid #333;border-left:none;}
+#dialog .calc-panel .stepper button:hover {color:white;background:#2077c9;}
+#dialog .calc-panel .stepper button+button {border-top:none;}
+#dialog .calc-panel[data-panel=coefficients] label {grid-template-columns:22% 1fr;}
+#dialog .calc-panel :is(.definition,.polynomial) {text-align:center;font:4.9cqw Times,serif;overflow-wrap:anywhere;}
+#dialog .calc-panel[data-panel=linear] p {font-size:4.1cqw;text-align:center;}
+#dialog .calc-panel[data-panel=linear] label {font-size:4.1cqw;}
+#dialog .calc-panel[data-panel=template-rows] label {grid-template-columns:60% 1fr;font-size:4.18cqw;}
+
+
+#screen #dialog[data-type=finance] {width:89.4cqw;}
+#dialog[data-type=finance] #dialog-body {padding:.6cqw 1cqw;}
+#dialog .calc-panel.tvm {gap:.8cqw;}
+#dialog .tvm-values {display:grid;gap:.28cqw;}
+#dialog .tvm-values label {grid-template-columns:18cqw minmax(0,1fr);gap:2.1cqw;font-size:4.19cqw;}
+#dialog .tvm-values input:not([type=checkbox]),#dialog .tvm-values select {font-size:4.12cqw;height:6.31cqw;padding-block:.05cqw;}
+#dialog .tvm-values label.solved {color:#0357ad;font-weight:700;}
+#dialog .tvm-values label.solved:after {content:"◆";position:absolute;left:1.2cqw;font-size:2.8cqw;}
+#dialog .calc-panel.tvm .row {padding-top:.75cqw;}
+#dialog .tvm-prompt {flex:1;padding-left:1.2cqw;font-size:4.08cqw;}

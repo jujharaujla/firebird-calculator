@@ -1,3 +1,6 @@
+import {real} from './answer-data.js';
+import {parseSummary,summaryRows} from './descriptive.js';
+import {field,form} from './calc-panels.js';
 import {linkFunctions,expandFunctions} from './functions.js';
 import { $, dialog, close, escape } from './ui.js';
 import { columns, rows, cellKey, evaluateSheet, validListName } from './sheet.js';
@@ -34,6 +37,14 @@ export function regressionTable(data,settings,index) {
     return `<span>"${getTitle(key)}"</span><span ${cmd}>${v===null?'undef':typeof v==='string'?'"'+v+'"':format(v,settings)}</span>`;
   }).join('')}</span>`;
 }
+export function summaryTable(data,settings,index) {
+  const title=data.y?'Two-Variable Statistics':'One-Variable Statistics';
+  const rows=summaryRows(data).map(([key,label,v])=>{
+    const cmd=index!=null&&v!=null?` data-cmd="stat:summaryValue:${index}:${key}"`:'';
+    return `<span>${label}</span><span${cmd}>${v===null?'undef':format(v,settings)}</span>`;
+  }).join('');
+  return `<span class="regression-matrix"><span>"Title"</span><span>"${title}"</span>${rows}</span>`;
+}
 const sheetColumns=scope=>{
   const all=[];
   for (const pane of panes(scope)) {
@@ -49,10 +60,16 @@ export class Statistics {
   selected=-1;
   constructor(calc) {this.calc=calc;}
   get scope() {return this.calc.scope;}
-  names() {return sheetColumns(this.scope).map(({name})=>name);}
+  names() {
+    return [...sheetColumns(this.scope).map(({name})=>name),
+      ...Object.keys(this.scope.collections??{}).filter(k=>this.scope.collections[k].list)];
+  }
   async lists(scope=this.scope) {
     const {calc}=this;
     const lookup=Object.create(null);
+    for (const [name,row] of Object.entries(scope.collections??{})) {
+      if (row.list)lookup[name]=row.list.map(real);
+    }
     const cache=new Map();
     for (const {name,pane,col} of sheetColumns(scope)) {
       if (Object.hasOwn(lookup,name)) {lookup[name]=null;continue;}
@@ -98,11 +115,40 @@ export class Statistics {
   }
   store({fit,name}) {
     const scope=this.scope;
-    scope.stat=snapshot(fit);
+    scope.stat=snapshot(fit);scope.summary=null;
     if (!name) return;
     delete scope.functions[name];
     const pair=scope.models[name]=[fit.slope,fit.intercept];
     for (const graph of graphs(scope)) savePlot(graph,name,pair);
+  }
+  async recordSummary(q,summary) {
+    this.scope.stat=null;
+    this.scope.summary=summary;
+    return this.calc.record({q,summary,v:summaryRows(summary)[0][2]});
+  }
+  async summarize(q) {
+    return this.recordSummary(q,parseSummary(q,await this.lists()));
+  }
+  summaryForm(two) {
+    const {calc}=this;
+    calc.render();
+    const [x='',y='']=this.names();
+    form('descriptive',two?'Two-Variable Statistics':'One-Variable Statistics',
+      field('x',two?'X List':'List',x,'maxlength="120"')+(two?field('y','Y List',y,'maxlength="120"'):'')+
+      field('w','Frequency List','1','maxlength="100"')+
+      '<p>Enter a list name or numbers separated by commas.</p>',async(data,el)=>{
+        const asList=name=>{
+          const value=data.get(name).trim();
+          if(!value)throw Error('Enter a list.');
+          return /^[a-z][a-z0-9_]*(?:\[\])?$/i.test(value)||value.startsWith('{')?value:'{'+value+'}';
+        };
+        const w=data.get('w').trim();
+        const q=(two?'TwoVar ':'OneVar 1,')+asList('x')+(two?','+asList('y'):'')+(w&&w!=='1'?','+asList('w'):'')+': stat.results';
+        if(q.length>240)throw Error('Use shorter lists or named columns.');
+        const summary=parseSummary(q,await this.lists());
+        if (!el.isConnected)return;
+        close();return this.recordSummary(q,summary);
+      });
   }
   wizard(mode='mx') {
     const {calc}=this;
@@ -163,6 +209,7 @@ export class Statistics {
     };
   }
   showResults(data=this.scope.stat) {
+    if (this.scope.summary) return dialog('stat.results',`<div data-panel="stat-results">${summaryTable(this.scope.summary,this.calc.settings)}</div>`);
     if (!data) throw Error('Run a regression first.');
     dialog('stat.results',`<div data-panel="stat-results">${regressionTable(data,this.calc.settings)}</div>`);
   }
@@ -284,6 +331,13 @@ export class Statistics {
     const {calc}=this;
     const [cmd,arg,key]=text.split(':');
     if (cmd==='column') return this.column(+arg);
+    if (cmd==='one'||cmd==='two')return this.summaryForm(cmd==='two');
+    if (cmd==='summaryValue') {
+      const summary=calc.doc.history[+arg]?.summary;
+      const v=summary&&summaryRows(summary).find(row=>row[0]===key)?.[2];
+      if(Number.isFinite(v)) {calc.tape.cancel();return calc.insert(String(v));}
+      return;
+    }
     if (cmd==='reg') return this.wizard(arg);
     if (cmd==='results') {calc.render();return this.showResults();}
     const s=this.state;

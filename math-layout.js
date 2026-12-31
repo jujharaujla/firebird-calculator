@@ -1,10 +1,16 @@
 import {answerText} from './answer-data.js';
+import {factorText,fractionParts} from './number-tools.js';
 import { escape } from './ui.js';
 import { pretty, format } from './workspace.js';
 
 export function numericAnswer(row,digits) {
   if (row.noSolution) return '"No solution found"';
-  if (row.list||row.matrix) return mathHTML(answerText(row,x=>format(x,digits)));
+  if (row.factor) return mathHTML(factorText(row.v));
+  if (row.mixed&&row.exact) {
+    const {whole,remainder,denominator}=fractionParts(row.exact);
+    if (whole&&remainder) return pretty(String(whole))+numericAnswer({exact:remainder+'/'+denominator},digits);
+  }
+  if (row.list||row.matrix||row.complex||row.system) return mathHTML(answerText(row,x=>format(x,digits)));
   if (row.decimal) {
     const value=format(row.v,digits);
     return /^−?\d+$/.test(value)?value+'.':value;
@@ -26,36 +32,85 @@ export const templates = [
   ['Sum','sumSeq(,,,)',7],['Product','prodSeq(,,,)',8],['Definite integral','nInt(,,,)',5],
   ['Derivative','nDerivative(,=)',12],['Second derivative','nDerivative(,=,2)',12],
   ['Derivative of order 1 or 2','nDerivative(,=,)',12],
+  ['Piecewise function, 2 pieces','piecewise(,,,)',10],['Piecewise function, n pieces…','piecewise(,,,,,)',10],
+  ['System of 2 equations','system(,)',7],['System of n equations…','system(,,)',7],
+  ['Degrees, minutes, seconds','dms(,,)',4],
+  ['2 × 2 matrix','[[,][,]]',2],['1 × 2 matrix','[[,]]',2],['2 × 1 matrix','[[][]]',2],
+  ['m × n matrix…','[[,][,]]',2],
 ];
 // Separate the 11-column handheld palette from the existing numeric
 // shortcuts. Both it and the full Catalog insert the same expressions.
-export const palette=[0,3,1,2,8,5,6,7,11,10,4,9,12,13,15,16,17,14];
+export const palette=[0,3,1,2,8,5,18,19,20,21,4,22,23,24,25,26,12,13,15,16,17,14];
 const bounded={sumseq:'sum',sum:'sum','∑':'sum','σ':'sum',prodseq:'product',product:'product',
   '∏':'product',nint:'integral',integral:'integral','∫':'integral'};
 
+// Record separators only at their own nesting depth. The same ranges
+// drive hit testing, keyboard navigation and typesetting.
 function groups(source) {
-  const stack=[], result=new Map();
-  for (let i=0;i<source.length;i++) {
-    if (source[i]==='(') stack.push({start:i,commas:[]});
-    else if (source[i]===',' && stack.length) stack.at(-1).commas.push(i);
-    else if (source[i]==='=' && stack.length) stack.at(-1).equal=i;
-    else if (source[i]===')' && stack.length) {
-      const group=stack.pop();
-      result.set(group.start,{...group,end:i+1});
+  const opening={'(':')','[':']','{':'}'};
+  const stack=[],result=new Map();
+  for(let i=0;i<source.length;++i) {
+    const c=source[i],top=stack.at(-1);
+    if (opening[c]) stack.push({start:i,close:opening[c],commas:[]});
+    else if (top && c===',') top.commas.push(i);
+    else if (top && c==='=') top.equal=i;
+    else if (top && c===top.close) {
+      stack.pop();
+      result.set(top.start,{...top,end:i+1});
     }
   }
   return result;
+}
+const slotsOf=({start,commas,end})=>[start,...commas].map((x,i)=>[x+1,commas[i]??end-1]);
+function matrixFields(start,end,pairs) {
+  const slots=[];
+  let cols=0;
+  for(let pos=start+1;pos<end-1;) {
+    const row=pairs.get(pos);
+    if (!row || row.close!==']' || row.end>=end) return;
+    const next=slotsOf(row);
+    if (cols && cols!==next.length) return;
+    cols=next.length;
+    slots.push(...next);
+    pos=row.end;
+    if (cols>10 || slots.length>cols*10) return;
+  }
+  if (cols) return {slots,cols};
 }
 
 export function fields(source) {
   const pairs=groups(source), result=new Map();
   const add=(start,end,kind,slots,loose=false)=>result.set(start,{start,end,kind,slots,loose});
-  const operators=['sqrt','√','cbrt','root','abs','log','ncr','npr','mod','^',
+  const operators=['sqrt','√','cbrt','root','abs','log','ncr','npr','mod','^','piecewise','system','dms',
     ...Object.keys(bounded),'nderivative','derivative','\uf008'];
   for (const [open,{end,commas,equal}] of pairs) {
     const before=source.slice(0,open).toLowerCase();
+    if (source[open]==='[') {
+      const grid=matrixFields(open,end,pairs);
+      if (grid)result.set(open,{start:open,end,kind:'matrix',...grid});
+      continue;
+    }
+    if (source[open]==='{') {
+      if (/(?:^|[^a-z])linsolve\s*\(\s*$/i.test(before)) {
+        const slots=slotsOf(pairs.get(open));
+        if (slots.length<=10)result.set(open,{start:open,end,kind:'systems',cols:1,slots});
+      }
+      continue;
+    }
     const tag=operators.find(k=>before.endsWith(k) && (k==='^' || !/[a-z]/.test(before.at(-k.length-1)??'')));
     if (tag) {
+      if (tag==='piecewise'||tag==='system') {
+        const slots=slotsOf(pairs.get(open)),cols=tag==='piecewise'?2:1;
+        if (slots.length<=cols*10) {
+          const start=open-tag.length;
+          result.set(start,{start,end,kind:tag,cols,slots});
+        }
+        continue;
+      }
+      if (tag==='dms') {
+        if (commas.length===2) add(open-tag.length,end,tag,slotsOf(pairs.get(open)));
+        continue;
+      }
       if (bounded[tag]) {
         if (commas.length===3) {
           const delimiters=[open,...commas,end-1];
@@ -84,7 +139,7 @@ export function fields(source) {
   }
   // Also display simple typed numeric ratios in context. Leave ambiguous
   // products, powers, and chains of division in the order the user entered.
-  for (const match of source.matchAll(/(?:^|[+\-=(,→])\s*(\d+(?:\.\d+)?)(\s*[÷/]\s*)(\d+(?:\.\d+)?)(?=\s*(?:$|[+\-),→]))/g)) {
+  for (const match of source.matchAll(/(?:^|[+\-=(,→{\[])\s*(\d+(?:\.\d+)?)(\s*[÷/]\s*)(\d+(?:\.\d+)?)(?=\s*(?:$|[+\-),→}\]]))/g)) {
     const [,a,sep,b]=match, end=match.index+match[0].length, start=end-a.length-sep.length-b.length;
     add(start,end,'fraction',[[start,start+a.length],[end-b.length,end]],true);
   }
@@ -109,6 +164,11 @@ export function moveField(source,cursor,key,shift=false) {
       if (back) return slots[i-1]?.[1] ?? start;
       if (key===',' && cursor===to && slots[i+1] && form.kind!=='fraction') return slots[i+1][0];
       if (key==='=' && cursor===to && i===1 && form.kind==='evaluated') return slots[2][0];
+      if (form.cols && (key==='ArrowUp'||key==='ArrowDown')) {
+        const next=i+(key==='ArrowUp'?-1:1)*form.cols;
+        const slot=slots[next];
+        return slot?Math.min(slot[0]+cursor-from,slot[1]):cursor;
+      }
       if (['sum','product','integral'].includes(form.kind)) {
         if (key==='ArrowUp') return slots[3][0];
         if (key==='ArrowDown') return slots[i===1 && form.kind!=='integral'?1:2][0];
@@ -126,6 +186,20 @@ export function moveField(source,cursor,key,shift=false) {
   const all=[...fields(source).values()].filter(x=>!x.loose);
   if (key==='ArrowLeft' || key==='Tab' && shift) return all.find(f=>f.end===cursor)?.slots.at(-1)[1];
   if (key==='ArrowRight' || key==='Tab') return all.find(f=>f.start===cursor)?.slots[0][0];
+}
+
+// Reapplying a two-row template while editing a piece or an equation
+// inserts one new row below the current row, keeping the others intact.
+export function extendTemplate(source,cursor,index) {
+  const f=innermost(source,cursor);
+  if (!f||!(index===18&&f.kind==='piecewise'||index===20&&['system','systems'].includes(f.kind)))return;
+  if (f.slots.length>=10*f.cols)throw Error('Use at most 10 rows.');
+  const i=f.slots.findIndex(([a,b])=>a<=cursor&&cursor<=b);
+  if (i===-1)return;
+  const last=(Math.floor(i/f.cols)+1)*f.cols-1;
+  const pad=last>=f.slots.length?1:0;
+  const pos=f.slots[last-pad][1],text=','.repeat(f.cols+pad);
+  return {input:source.slice(0,pos)+text+source.slice(pos),cursor:pos+1+pad};
 }
 
 export function insertTemplate(source,cursor,index) {
@@ -175,7 +249,7 @@ const symbols={ncr:'nCr',npr:'nPr',mod:'mod'};
 // Once evaluated, group a single unambiguous top-level quotient, including
 // product numerators like 2^8·43/12. Keep x/2·3 and x/2/3 in the typed order.
 function quotient(source) {
-  if (!/[/÷]/.test(source)) return;
+  if (!/[/÷]/.test(source)||/[\[\]{}]/.test(source)) return;
   let split=-1,depth=0;
   for (let i=0;i<source.length;i++) {
     const ch=source[i];
@@ -200,11 +274,19 @@ function quotient(source) {
   const sides=[unpack(source.slice(0,split).trim()),unpack(source.slice(split+1).trim())];
   if (sides.every(Boolean)) return sides;
 }
+// Standard command capitalization is a display property. Keep the typed
+// spelling in history and leave every caret and hit target at its own index.
+const commandCase=new Map(('nSolve linSolve polyRoots cPolyRoots nDerivative nInt nfMin nfMax normPdf normCdf '+
+  'tPdf tCdf invNorm invT chi2Pdf chi2Cdf invChi2 FPdf FCdf invF binomPdf binomCdf poissPdf poissCdf geomPdf geomCdf '+
+  'invBinom invBinomN approxFraction approxRational properFrac iPart fPart intDiv nCr nPr randInt randNorm randBin randMat randSamp '+
+  'stdDevPop stdDevSamp varSamp varPop deltaList cumSum rowDim colDim rowSwap mRow mRowAdd rowAdd newMat '+
+  'colAugment list2mat mat2list unitV dotP crossP tvmN tvmI tvmPV tvmPmt tvmFV getLockInfo').split(' ').map(k=>[k.toLowerCase(),k]));
 export function mathHTML(source,cursor=null) {
+  source=source.replace(/\b[a-z][a-z0-9]+(?=\s*\()/gi,s=>commandCase.get(s.toLowerCase())??s);
   const live=cursor!==null, forms=fields(source);
   if (!live) {
     const sides=quotient(source);
-    if (sides) return `<span class="ratio"><span>${mathHTML(sides[0])}</span><span>${mathHTML(sides[1])}</span></span>`;
+    if (sides) return `<span class="ratio"><span>${mathHTML(sides[0])}</span><span class="sr-only">/</span><span>${mathHTML(sides[1])}</span></span>`;
   }
   const at=i=>cursor===i?caret:'';
   const point=(i,content)=>live?`<span data-cmd="cursor:${i}">${content}</span>`:content;
@@ -222,7 +304,22 @@ export function mathHTML(source,cursor=null) {
           return `<span class="math-field${blank?' placeholder':''}" data-cmd="cursor:${b}" data-field="${n}">${value}${endCaret}</span>`;
         });
         const [a,b,c,d]=values;
-        if (form.kind==='fraction') html+=`<span class="ratio"><span>${a}</span><span>${b}</span></span>`;
+        if (form.cols) {
+          const matrix=form.kind==='matrix';
+          const rows=[];
+          const pieces=form.kind==='piecewise';
+          for (let j=0;j<values.length;j+=form.cols) {
+            const cells=values.slice(j,j+form.cols);
+            if (pieces && !live && (!cells[1]||form.slots[j+1][0]===form.slots[j+1][1]))
+              cells[1]='<span class="otherwise">otherwise</span>';
+            rows.push('<span class="math-row">'+cells.map((v,k)=>'<span>'+(pieces&&!k?v+',':v)+'</span>').join('')+'</span>');
+          }
+          html+='<span class="'+(matrix?'math-matrix':'math-system')+'">'+
+            (matrix?'':'<svg viewBox="0 0 10 60" preserveAspectRatio="none" aria-hidden="true"><path d="M9 1 Q5 1 5 10V23 Q5 30 1 30 Q5 30 5 37V50 Q5 59 9 59"/></svg>')+
+            '<span class="math-grid">'+rows.join('')+'</span></span>';
+        }
+        else if (form.kind==='dms') html+='<span class="angle-entry">'+a+'°'+b+'′'+c+'″</span>';
+        else if (form.kind==='fraction') html+=`<span class="ratio"><span>${a}</span>${live?'':'<span class="sr-only">/</span>'}<span>${b}</span></span>`;
         else if (form.kind==='^') html+=`<sup>${a}</sup>`;
         else if (form.kind==='abs') html+=`<span class="absolute">${a}</span>`;
         else if (form.kind==='log') html+=`log${b?'<sub>'+b+'</sub>':''}(${a})`;
@@ -247,11 +344,15 @@ export function mathHTML(source,cursor=null) {
       }
       html+=at(i);
       const char=String.fromCodePoint(source.codePointAt(i));
-      const power=char==='^' && source.slice(i+1,to).match(/^(-?\d+(?:\.\d+)?|[a-z])(?![a-z0-9.^])/i);
-      if (power && cursor!==i+1) {
+      // Exponentiation is right-associative. A typed 2^3^2 therefore
+      // has a superscript inside the first superscript, like 2^(3^2).
+      const power=char==='^' && depth<12 && source.slice(i+1,to).match(/^-?(?:\d+(?:\.\d+)?|[a-z])(?![a-z0-9.])(?:\^-?(?:\d+(?:\.\d+)?|[a-z])(?![a-z0-9.]))*/i);
+      if (power) {
         const end=i+1+power[0].length;
         html+='<sup>'+range(i+1,end,depth+1)+'</sup>';
         i=end;
+      } else if (['<=','>=','!=','<>'].includes(source.slice(i,i+2)) && cursor!==i+1 && i+1<to) {
+        html+=point(i,char==='<' && source[i+1]==='='?'≤':char==='>'?'≥':'≠');i+=2;
       } else if (source.startsWith('->',i) && cursor!==i+1) {
         html+='→'; i+=2;
       } else if (!live && /^pi\b/i.test(source.slice(i,to))) {
@@ -268,12 +369,40 @@ export function mathHTML(source,cursor=null) {
   return range(0,source.length,0)+at(source.length);
 }
 
+// Tiny original vector diagrams, drawn in the same two rows as the
+// handheld picker. The large Catalog grid reuses these glyphs.
+export function templateIcon(n) {
+  const slots=(...positions)=>positions.map(([x,y,w=5,h=6])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="currentColor" stroke-dasharray="2 1"/>`).join('');
+  const path=d=>`<path d="${d}" stroke="currentColor" fill="none" stroke-width="1.3"/>`;
+  const label=(text,x,y,size=11)=>`<text x="${x}" y="${y}" fill="currentColor" font-size="${size}" text-anchor="middle">${text}</text>`;
+  const grid=(rows,cols)=>{
+    let body=path('M6 3H3V21H6M18 3H21V21H18');
+    for(const y of rows===2?[5,13]:[9])for (const x of cols===2?[6,13]:[10])body+=slots([x,y,4,5]);
+    return body;
+  };
+  let icon;
+  if (n===0)icon=slots([9,2,6,7],[9,15,6,7])+path('M4 12H20');
+  else if (n===3||n===8)icon=(n===3?slots([4,9,7,10]):label('e',8,19,17))+slots([14,3,6,7]);
+  else if (n===1||n===2)icon=path('M2 13H5L8 20L12 6H23')+slots([14,9,6,8])+(n===2?slots([2,3,5,6]):'');
+  else if (n===4)icon=path('M6 3V21M18 3V21')+slots([9,8,6,8]);
+  else if (n===5)icon=label('log',8,15,11)+slots([14,16,3,4],[18,7,4,6]);
+  else if (n===12||n===13||n===14)icon=label(n===12?'∑':n===13?'∏':'∫',9,17,16)+slots([7,1,4,3],[7,20,4,3],[17,9,5,7]);
+  else if (n>=15&&n<=17)icon=label(n===15?'d':n===16?'d²':'dⁿ',11,10)+path('M3 12H21')+label('d',7,21)+slots([11,15,5,6]);
+  else if (n>=18&&n<=21) {
+    icon=path('M7 2Q4 2 4 6V9Q4 12 1 12Q4 12 4 15V18Q4 22 7 22');
+    const width=n<=19?5:12;
+    icon+=slots([8,4,width,5],[8,15,width,5]);
+    if (n<=19)icon+=slots([16,4,5,5],[16,15,5,5]);
+    if (n%2)icon+=label('⋯',14,14,10);
+  } else if (n===22)icon=label('° ′ ″',12,13,13)+slots([1,13,4,5],[9,13,4,5],[17,13,4,5]);
+  else if (n===26)icon=path('M5 3H2V21H5M19 3H22V21H19')+label('m×n',12,15,9);
+  else if (n>=23&&n<=25)icon=grid(n===24?1:2,n===25?1:2);
+  else return mathHTML(templates[n][1]);
+  return `<svg class="form-glyph" viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
+}
 export function gallery(index) {
   return `<div class="template-grid">${palette.map((n,i)=>{
-    const [name,formula]=templates[n];
-    const icon=({9:'C',10:'P',11:'mod',12:'∑',13:'∏',14:'∫',15:'d',16:'d²',17:'dⁿ'})[n];
-    const art=n>=15?'<span class="ratio"><span>'+icon+'</span><span>d▫</span></span>':
-      n>=12?'<span class="operator-icon">'+icon+'</span>▫':icon||(n===3||n===6?'x':'')+mathHTML(formula);
+    const [name]=templates[n],art=templateIcon(n);
     return `<button data-cmd="option:${i}" title="${name}" aria-label="${name}" class="${i===index?'highlight':''}">${art}</button>`;
   }).join('')}</div>`;
 }

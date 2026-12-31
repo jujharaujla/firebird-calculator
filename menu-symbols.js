@@ -7,8 +7,7 @@ const groups={
   doc:'doc edit view insert layout refresh settings login save erase',
   docSettings:'help settings keyboard help login save lock refresh',
   file:'insert folder closeDark save saveAs refresh download settings rename',
-  calculate:'pointer integers angle templates variable book angle units settings',
-  actions:'variable erase approx paste erase undo closeDark',
+  calculate:'calcAction calcNumber calcAlgebra calcCalculus calcChance calcStats calcMatrix calcFinance calcProgram',
   graph:'pointer view curve zoom trace analyze table settings',
   graphView:'axis grid curve text',
   graphActions:'edit erase curve variable equation',
@@ -77,8 +76,15 @@ const drawings={
   polar:['M1 8H15M8 1V15M8 8C-2 -4 -2 20 8 8C18 -4 18 20 8 8'],
   length:['M1 7L5 3L15 12L11 15ZM4 5L6 7M7 6L9 8M10 8L12 10'],
 };
-const letters={integers:'123',approx:'≈',variable:'x=',text:'Ab',area:'cm²',equation:'y='};
+const calculatorGlyphs={
+  calcAction:'<path d="M4 1v4h3V1a4 4 0 0 1 0 7v7H4V8a4 4 0 0 1 0-7Z" fill="#c3d5e5" stroke="#607985"/><path d="M10 9l5 6m0-6-5 6" stroke="#186fad"/>',
+  calcChance:'<path d="M1 4 8 1 15 4V12L8 15 1 12Z" fill="#7296b0" stroke="#416780"/><path d="M1 4 8 7 15 4M8 7V15" fill="none" stroke="#496f88"/><g fill="#fff"><circle cx="8" cy="4" r="1"/><circle cx="4.5" cy="9" r="1"/><circle cx="11" cy="11" r="1"/><circle cx="13" cy="7" r="1"/></g>',
+  calcMatrix:'<path d="M4 1H1V15H4M12 1H15V15H12M4 4H7V7H4ZM9 4H12V7H9ZM4 9H7V12H4ZM9 9H12V12H9Z" fill="none" stroke="#1376af"/>',
+  calcProgram:'<path fill="#ddebfa" stroke="#166b98" d="M1 1H15V15H1Z"/><path stroke="#166b98" stroke-width="1.4" fill="none" d="M4 3v4m4-4h4v4H8zM5 9v4m-2-4h4v4H3zM11 9v4"/>',
+};
+const letters={calcNumber:'½.5',calcAlgebra:'x=',calcCalculus:'ƒ(x)',calcStats:'x̄',calcFinance:'$€',integers:'123',approx:'≈',variable:'x=',text:'Ab',area:'cm²',equation:'y='};
 function builtIn(key) {
+  if (calculatorGlyphs[key])return `<svg viewBox="0 0 16 16" aria-hidden="true">${calculatorGlyphs[key]}</svg>`;
   if (!letters[key]&&!drawings[key]) return icon(fallback[key]||key);
   const [d,black,blue]=drawings[key]??[];
   const dots=(pairs='',color)=>pairs?pairs.split(' ').map((p,i,a)=>i%2?'':`<rect x="${p-1.5}" y="${a[i+1]-1.5}" width="3" height="3" fill="${color}"/>`).join(''):'';

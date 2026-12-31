@@ -75,6 +75,8 @@ export async function activityCommand(calc,cmd) {
       const result=await runLines(calc.request,source,
         {...mathOptions(calc.doc,calc.settings,scope),...calc.settings},scope.ratios);
       if (prog.source!==source || calc.doc.program!==prog) return;
+      if (scope.locks?.some(k=>result.vars[k]!==scope.vars[k])) throw Error('The program tried to change a locked variable.');
+      for(const k of Object.keys(result.vars))delete scope.collections[k];
       Object.assign(scope,{vars:result.vars,ratios:result.exact});
       prog.output=result.output;
     }

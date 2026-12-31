@@ -210,9 +210,9 @@ export function mountKeypad({ press, release, move, personal, pointer }) {
     if (event.key==='Tab' && !personal() && !event.ctrlKey && !document.querySelector('.lcd-popup,.catalog,.compact-catalog,#note-page,.math-field,#grid,#plot,#geometry,#stats-chart,.page-sorter')) return;
     if (event.target.matches('button,a') && (event.key === 'Enter' || event.key === ' ')) return;
     const k = aliases[event.key] ?? (event.key.length === 1 ? event.key.toLowerCase() : event.key);
-    if (!elements.has(k) && !['!','%','_','<','>','?',':','"','[',']','{','}','sqrt'].includes(k)) return;
+    if (!elements.has(k) && !['!','%','_','<','>','?',':','"','[',']','{','}','ⅈ','▶','sqrt','°','≤','≥','≠','|',"'",'′','″'].includes(k)) return;
     const pageClipboard=event.ctrlKey && ['c','x','v'].includes(k) && document.querySelector('.page-sorter');
-    if (event.ctrlKey && !personal() && !pageClipboard && !['Control','m','s','Backspace','Home','Escape','z','y','Enter','doc','i','n','o','w','g','t','k','catalog','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/'].includes(k)) return;
+    if (event.ctrlKey && !personal() && !pageClipboard && !['Control','m','s','Backspace','Home','Escape','z','y','Enter','doc','i','n','o','w','g','t','k','catalog','4','6','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','/','='].includes(k)) return;
     event.preventDefault();
     if (!event.repeat) down(event.code || k,k,event);
   });

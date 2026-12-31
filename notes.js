@@ -161,7 +161,7 @@ export class Notes {
   signature(b,i) {
     const {scope,settings}=this.calc;
     return JSON.stringify([b.q,b.approximate,b.angle,settings.mode,settings.degrees,settings.gradians,
-      scope.vars,scope.ratios,scope.models,scope.stat,scope.functions,this.previous(i)]);
+      scope.vars,scope.ratios,scope.collections,scope.tvm,scope.locks,scope.summary,scope.models,scope.stat,scope.functions,this.previous(i)]);
   }
   async evaluate(approximate=false,replace=false) {
     const b=this.current;
