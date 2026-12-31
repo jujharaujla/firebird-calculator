@@ -3,6 +3,9 @@ import { legacyKit } from './storage.js';
 import { modelName } from './emulator.js';
 import { Machine } from './machine.js';
 import { readUpdate } from './updates.js';
+import { matchUpdate, releaseNumber, families } from './versions.js';
+import { primary, newSystemId } from './systems.js';
+import { bootOptions, catalogue, identityFields, readIdentity, progressText } from './boot-options.js';
 import { importArtwork } from './resources.js';
 import { importMac } from './desktop.js';
 import { macPackage } from './mac-package.js';
@@ -105,6 +108,7 @@ export class Panels {
       return dialog('Local profile',`<div class="panel"><h3>${escape(storage.profile.name)}</h3>
         <p>${storage.remembered ? 'This browser will remember you for up to 30 days.' : 'Sign in again after closing or reloading this page.'}</p></div>
         ${row('storage','save','Storage & backups','Export, restore or delete local work')}
+        ${row('boot-options','power','Boot options','Choose the calculator that opens at sign-in.')}
         <p>Signing out saves this profile and reopens the guest workspace on this browser.</p>
         ${btn('signout','Save & sign out','primary')}`);
     }
@@ -136,6 +140,7 @@ export class Panels {
             throw Error('Could not open this profile. Saved work has been left in place.');
           }
           close();
+          if (emu.startup==='ask') return bootOptions(this);
           notice(remembered ? 'Signed in as ' + storage.profile.name + '.' : 'Signed in for this page. Browser cookies are disabled.');
         } finally {
           form.querySelector('[type=submit]').textContent = create ? 'Create profile' : 'Sign in';
@@ -149,11 +154,12 @@ export class Panels {
     const signed = storage.signedIn;
     dialog('Storage & backups',`
       <div class="panel"><strong>${escape(storage.profile.name)} · This browser</strong>
-      <p>${emu.work.documents.length-1} documents plus Scratchpad${emu.kit?' · '+emu.kit.size/MiB+' MiB flash':''}</p>
+      <p>${emu.work.documents.length-1} documents plus Scratchpad${emu.kits.size?' · '+emu.kits.size+' saved '+(emu.kits.size===1?'calculator':'calculators'):''}</p>
       <p>${signed?'Your profile is encrypted on this device.':'Guest data can be opened by anyone using this browser.'}</p></div>
       <p>${backupText}</p>
       <div class="row">${btn('export',icon('download')+'Export')}${btn('restore',icon('upload')+'Restore')}</div>
       ${row('add-copies','plus','Import as copies','Keep your workspace and add a backup as new documents.')}
+      ${emu.kits.size?row('boot-options','power','Saved calculators','Manage or export each flash separately.'):''}
       ${emu.kit ? row('flash-export','download','Export personal flash','Keep your original boot ROM with the backup.') : ''}
       ${row('persist','lock','Keep local data','Ask this browser to protect saves from automatic cleanup.')}
       ${btn('forget','Clear preferences and remembered sign-in','link')}
@@ -245,7 +251,7 @@ export class Panels {
       <p>Documents &nbsp; ${count}</p>
       <p>Login &nbsp; ${escape(emu.storage.profile.name)}</p>
       <p>Storage &nbsp; ${emu.storage.available?'This browser':'Temporary'}</p>
-      </div><div class="row">${btn('storage','Storage','link')}${btn('firmware','Firmware','link')}${btn('cancel','OK','primary')}</div>`);
+      </div><div class="row">${btn('storage','Storage','link')}${btn('firmware','Firmware','link')}<button class="primary" data-action="cancel" autofocus>OK</button></div>`);
   }
   resetSettings() {
     const {emu}=this;
@@ -319,12 +325,16 @@ export class Panels {
         return written;
       });
   }
+  boot() { bootOptions(this); }
+  versions() { catalogue(this); }
   firmware() {
     const {personal,on,kit} = this.emu;
     dialog('Calculator & firmware',`
       ${row('builtin','home','Built-in calculator','Calculate and graph without any TI files.',on&&!personal)}
-      ${kit?row('resume','save','Saved TI-Nspire '+modelName(kit.product),kit.size/MiB+' MiB · Resume this browser’s saved calculator',on&&personal):''}
+      ${row('boot-options','power','Boot options','Switch calculators, choose OS versions or set startup.')}
+      ${kit?row('resume','save',kit.name||'Saved TI-Nspire '+modelName(kit.product),kit.size/MiB+' MiB · Resume this browser’s saved calculator',on&&personal):''}
       ${kit?`<div class="row">${btn('cold','Cold boot')}${btn('flash-export','Export flash')}</div>`:''}
+      ${kit?row('add-setup','folder','Add another calculator','Keep separate flash and documents.'):''}
       ${row('setup','upload',kit?'Replace firmware':'Use my firmware','Choose a matching Boot1 ROM and prepared flash.')}
       ${row('os-update','upload','CX II OS update','Use original artwork, prepare flash or send an update.')}
       ${row('mac-display','keyboard','Mac software','Use an original keypad, Catalog or OS update.')}
@@ -335,24 +345,26 @@ export class Panels {
       <p>The built-in calculator uses original ARM software. A compatible TI OS is required for .tns documents. All firmware stays in your browser.</p>
       <p>${terms} · ${privacy}</p>`);
   }
-  update() {
+  update(expected) {
     dialog('CX II OS update',`<form>
-      <label>Original TI update<input id="os-update" name="update" type="file" accept=".tco2,.tcc2,.tct2" required></label>
+      ${expected?`<p>Choose ${families[expected.ext]} ${expected.version} (.${expected.ext})</p>`:btn('os-versions','Browse OS versions…','link')}
+      <label>Original TI update<input id="os-update" name="update" type="file" accept="${expected?'.'+expected.ext:'.tco2,.tcc2,.tct2'}" required></label>
       <p>Select .tco2 for CX II, .tcc2 for CX II CAS or .tct2 for CX II-T. The file stays on this device.</p>
       <p>Version 6.4.0.74 also lets you use original display artwork without starting the OS.</p>
       <div class="row">${btn('firmware','Back')}${submit('Check file')}</div></form>`,
       async data=>{
         const file=data.get('update');
         const update=await readUpdate(file);
-        this.updateOptions(file,update);
+        this.updateOptions(file,update,await matchUpdate(update,expected));
       });
   }
-  updateOptions(file,update) {
+  updateOptions(file,update,checkResult) {
     const {family,version,base,ext,bootloader,installer,resources,embedded}=update;
     const {emu}=this;
     const model=modelName(family<<4);
     const matching=emu.on && emu.personal && emu.kit?.product>>4===family;
-    const host=dialog('TI-Nspire '+model,`<p><strong>OS ${version} · .${ext}</strong><br>Minimum version in file ${base}</p>
+    const host=dialog('TI-Nspire '+model,`<p><strong>OS ${releaseNumber(version)} · .${ext}</strong><br>Manifest ${version} · Minimum ${base}</p>
+      ${checkResult?.match==null?'':`<p class="version-match">${checkResult.match?'Matches the TI-Planet file fingerprint.':'File differs from the TI-Planet copy. Verify its source before use.'}</p>`}
       ${resources && embedded ? '<button type="button" class="primary" id="artwork">Use display artwork…</button>':''}
       ${matching ? '<button type="button" class="primary" id="send-os">Send original update</button>':
         `<p>Start matching ${model} firmware to send this update.</p>`}
@@ -362,7 +374,7 @@ export class Panels {
     const prepare=host.querySelector('#prepare'), send=host.querySelector('#send-os');
     const artwork=host.querySelector('#artwork');
     if (artwork) artwork.onclick=()=>this.artwork(update);
-    if (prepare) prepare.onclick=()=>this.prepare(file,model);
+    if (prepare) prepare.onclick=()=>this.prepare(file,model,releaseNumber(version));
     if (send) send.onclick=()=>dialog('Send OS '+version+'?',`<form>
       <p>Send the original file to the running ${model} when it is ready for an update. Leave this tab open through installation.</p>
       <p>Firebird saves a recovery copy of the current flash first.${emu.kit.backup?' This replaces the previous recovery copy.':''}</p>
@@ -493,7 +505,7 @@ export class Panels {
     close();
     if (this.emu.on && !this.emu.personal) this.emu.calc.render();
   }
-  prepare(file,model) {
+  prepare(file,model,version) {
     if (!this.storage.available) return this.profile();
     dialog('Prepare '+model+' flash',`<form>
       <label>Manufacturer image<input type="file" name="manuf" id="manuf" required></label>
@@ -507,22 +519,26 @@ export class Panels {
         submit.textContent='Preparing…';
         try {
           const {flash}=await worker.run('prepare',{file,manuf:data.get('manuf'),diags:data.get('diags')});
-          this.setup(new File([flash],'Firebird-'+model.replaceAll(' ','-')+'.img'));
+          this.setup(new File([flash],'Firebird-'+model.replaceAll(' ','-')+'.img'),
+            {id:this.emu.kits.size?newSystemId():primary,name:model+' setup',version});
         } finally { worker.close(); submit.textContent='Prepare flash'; }
       });
   }
-  setup(prepared) {
+  setup(prepared,target={}) {
     const {emu} = this;
     if (!this.storage.available) return this.profile();
-    dialog('Use my firmware',`
+    const replacing=!target.id&&emu.kit;
+    dialog(replacing?'Replace firmware':'Add calculator',`
       <p>${prepared?'Flash prepared. Choose the matching Boot1. Use CX II OS update again to send the original file when prompted.':'Choose files from a compatible Firebird setup. An OS update alone cannot start a calculator.'}</p>
-      <form>
+      <form data-panel="add-system">
         <label>Boot1 ROM<input type="file" name="boot1" id="boot1" required></label>
         <label>Prepared flash image<input type="file" name="flash" id="flash" required></label>
-        <p>Use a nonempty Boot1 ROM up to 512 KiB and a matching 33 or 132 MiB flash. Boot can take several minutes.</p>
+        <p>Boot1 up to 512 KiB · 33 or 132 MiB flash. Booting can take a few minutes.</p>
+        <div class="panel-form">${identityFields(target)}</div>
+        <p>Enter labels for these files. Pyro does not install Ndless.</p>
         ${check('agree',`I have permission to use these files and agree to the ${terms}.`,'required')}
-        ${emu.kit ? check('replace','Replace my saved firmware and its documents. I have a backup.','required'):''}
-        ${submit('Start calculator')}
+        ${replacing ? check('replace','Replace my saved firmware and its documents. I have a backup.','required'):''}
+        <p role="status" hidden></p>${submit('Start calculator')}
       </form>
       ${!prepared ? btn('os-update','Prepare flash from a CX II update','link'):''}
       ${!emu.kit && !prepared ? btn('legacy','Look for a previous Firebird save','link'):''}
@@ -532,10 +548,10 @@ export class Panels {
         const button = form.querySelector('[type=submit]');
         button.textContent = 'Starting…';
         try {
-          await emu.start('files',pair);
+          await emu.start('files',pair,true,{id:target.id,...readIdentity(data),progress:progressText(form)});
           close();
           notice('Firebird started. Wait for the calculator’s home screen.');
-        } finally { button.textContent = 'Start calculator'; }
+        } finally { form.querySelector('[role=status]').hidden=true; button.textContent = 'Start calculator'; }
       });
     if (prepared) {
       const items=new DataTransfer();
@@ -556,19 +572,19 @@ export class Panels {
     }
     notice('Previous images selected.');
   }
-  async flashExport() {
+  async flashExport(id=this.emu.slot) {
     if (this.emu.personal && this.emu.on) await this.emu.save();
-    const image = await this.storage.get('flash');
+    const image = await this.emu.getSystem('flash',id);
     if (!image) throw Error('No flash image saved.');
     download(image,'flash.img');
   }
-  async removeKit() {
+  async removeKit(id=this.emu.slot) {
     const emu = this.emu;
-    confirm('Remove firmware?', 'Delete the saved Boot1 ROM, flash, session and all files inside this calculator. Your built-in workspace will stay intact.', 'Remove firmware',
+    const kit=emu.kits.get(id);
+    if (!kit) throw Error('Choose a saved calculator.');
+    confirm('Remove firmware?', 'Delete the saved Boot1 ROM, flash, session and all files inside <strong>'+escape(kit.name||modelName(kit.product))+'</strong>. Your built-in workspace and other setups will stay intact.', 'Remove firmware',
       async()=>{
-        if (emu.personal) await emu.start('builtin');
-        await this.storage.save({kit:null,rom:null,flash:null,snapshot:null,recovery:null,mode:'builtin'});
-        emu.kit = null;
+        await emu.removeSystem(id);
         notice('Personal firmware removed.');
       },'danger');
   }
@@ -586,6 +602,30 @@ export class Panels {
     if (emu.personal && emu.on) return this.personalDocuments();
     return browse(emu,recent);
   }
+  closeDraft() {
+    const {emu}=this, {work,calc}=emu;
+    const draft=calc.book;
+    if (!work.active || !draft.draft) return;
+    const finish=()=>{
+      close();
+      work.current=0;
+      return calc.show('home',0);
+    };
+    const host=dialog('Save Document?',`<form data-panel="close-draft">
+      <p>Save changes to this document before closing?</p>
+      <div class="row">
+        <button type="submit" autofocus>Save</button>
+        <button type="button" class="danger" id="discard-draft">Discard</button>
+        ${btn('cancel','Cancel')}
+      </div></form>`,()=>{
+      saveAs(emu,'name-draft',work.active,doc=>doc.draft?this.closeDraft():finish());
+    });
+    host.querySelector('#discard-draft').onclick=()=>{
+      if (draft!==calc.book || !draft.draft) return;
+      work.documents.splice(work.active,1);
+      finish();
+    };
+  }
   editDocument(kind) { return saveAs(this.emu,kind); }
   clearHistory() {
     confirm('Clear history?', 'Remove the calculations on this sheet. Stored variables will stay in place.', 'Clear history',()=>{
@@ -600,6 +640,9 @@ export class Panels {
       ${row('open-update','restart','Update ready','Save your work and restart')}
       ${location.origin!=='null' && window.parent===window && !this.emu.personal?
         row('pair-controller','keyboard','Open Pyro controller','Connect a separate keypad window on this browser.'):''}
+      ${this.emu.on&&!this.emu.personal?
+        row('game-1','grab','Beam Grove','Turn mirrors to light a star. Esc returns.')+
+        row('game-2','arrow','Number Hop','Collect a target sum. Esc returns.'):''}
       <div class="stack">
         <div><h3>Calculate</h3><p>Press A from Home, or start typing. Try <strong>2(3+4)</strong> and Enter. Press ↑ to reuse a calculation. Store a value with <strong>a:=3</strong>, then enter <strong>2a</strong>.</p></div>
         <div><h3>Exact fractions</h3><p>In Auto, enter <strong>1/2+1/3</strong> for 5/6. Ctrl+Enter approximates once. Ctrl+÷ builds a fraction. Tab moves to its next field. Choose Home → Settings → 2 to change modes.</p></div>

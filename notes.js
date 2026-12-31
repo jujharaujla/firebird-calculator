@@ -1,4 +1,5 @@
 import { $, dialog, close, escape, download } from './ui.js';
+import {answerText} from './answer-data.js';
 import { numericAnswer, mathHTML } from './math-layout.js';
 import { clamp, complete } from './workspace.js';
 import { maxBoxes, emptyBox, part, changePart, noteText } from './note-data.js';
@@ -171,8 +172,8 @@ export class Notes {
     b.paused=false;b.q=q;b.evaluated=true;b.approximate=approximate;
     b.result=result;delete b.error;
     this.versions.set(b,this.signature(b,this.index));
-    if (replace) {
-      this.setExpression(result.exact?.replace(/\/1$/,'')??String(result.v)+(result.unit??''));
+    if (replace && !result.noSolution && answerText(result).length<=240) {
+      this.setExpression(answerText(result));
       this.calc.cursor=b.q.length;
     }
     await this.calc.touch();

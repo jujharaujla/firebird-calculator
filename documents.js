@@ -1,9 +1,9 @@
 import {notePreview} from './notes.js';
-import { mathHTML } from './math-layout.js';
+import { mathHTML, numericAnswer } from './math-layout.js';
 import { PageSorter } from './sorter.js';
 import { $, escape, notice, dialog, close } from './ui.js';
 import { currentPage, currentProblem, activeSheet, newBook, newPage, newProblem, newPane, changeLayout,
-  groupPages, format, clamp, titles, pages } from './workspace.js';
+  groupPages, format, clamp, titles, pages, draftTitle, saveScratchpad, clearScratchpad } from './workspace.js';
 import { graphSVG, sampleCount, coord } from './plot.js';
 import { previewModels } from './statistics.js';
 import { geometrySVG } from './geometry-view.js';
@@ -48,7 +48,7 @@ function preview(pane,index=0,settings={}) {
     return `<span class="other-graph" data-graph-pane="${index}"></span>`;
   }
   if (last==='calculate') return history.slice(-3).map(row=>
-    `<span class="small-equation"><span>${mathHTML(row.q)}</span><b>${row.done?'Done':row.exact?mathHTML(row.exact.replace(/\/1$/,'')):format(row.v,8)}</b></span>`).join('')+mathHTML(pane.input);
+    `<span class="small-equation"><span>${mathHTML(row.q)}</span><b>${row.done?'Done':numericAnswer(row,8)}</b></span>`).join('')+mathHTML(pane.input);
   if (last==='notes') return notePreview(pane,settings);
   if (last==='program') return escape(pane.program.source.slice(0,250));
   if (last==='data') return escape(pane.data.points.slice(-6).join(', '));
@@ -70,14 +70,21 @@ export class Documents {
   menu(kind) {
     if (kind==='doc') return menu('Documents',[
       ['File','menu:file'],['Edit','menu:edit'],['View','menu:view'],['Insert','menu:insert'],
-      ['Page Layout','menu:layout'],['Refresh','book:refresh'],['Settings…','settings'],['Login…','profile'],
+      ['Page Layout','menu:layout'],['Refresh','book:refresh'],['Settings & Status','menu:docSettings'],['Login…','profile'],
+      ...(!this.calc.work.active && ['calculate','graph','table'].includes(this.calc.page)?[
+        ['Save to Document…','book:save-scratch',null,false,'A'],['Clear Scratchpad…','book:clear-scratch',null,false,'B'],
+      ]:[]),
+    ]);
+    if (kind==='docSettings') return menu('Settings & Status',[
+      ['Help…','help'],['Document Settings…','settings'],['Handheld Setup…','device-settings'],['Status…','status'],
+      ['Login…','profile'],['Storage & backups…','storage'],['Calculator & firmware…','firmware'],['Restore Factory Defaults…','reset-settings'],
     ]);
     if (kind==='file') return menu('File',[
       ['New…','book:new'],['Open…','browse'],['Close','book:close'],['Save',this.book.draft?'name-draft':'save'],['Save As…','copy'],
       ['Recent…','recent'],['Export workspace','export'],['Storage & backups…','storage'],['Rename…','rename'],
     ]);
     if (kind==='edit') return menu('Edit',[
-      ['Undo typing','undo'],['Clear entry','clear-entry'],['Variables','menu:var'],
+      ['Undo typing','undo'],['Clear entry','clear-entry'],['Variables','menu:var'],['Redo typing','redo'],
     ]);
     if (kind==='view') return menu('View',[
       ['Page Sorter','book:sorter'],['Previous page','book:prev'],['Next page','book:next'],
@@ -112,9 +119,7 @@ export class Documents {
   create(app='blank') {
     const work=this.calc.work;
     if (work.documents.length>=51) return this.fail('Save a backup and remove a document first.');
-    let i=1;
-    while (work.documents.some(book=>book.title==='Document '+i)) ++i;
-    const doc=newBook('Document '+i, work.settings);
+    const doc=newBook(draftTitle(work),work.settings);
     doc.draft=true;
     doc.problems[0].pages[0]=newPage(app);
     work.documents.push(doc);
@@ -226,12 +231,55 @@ export class Documents {
       this.refresh();
     });
   }
+  scratchpad(clear=false) {
+    const {calc}=this,{work}=calc;
+    if (work.active || !['calculate','graph','table'].includes(calc.page)) return;
+    calc.render();
+    if (clear) {
+      dialog('Clear Scratchpad?',`<form data-panel="clear-scratch">
+        <p>Delete Scratchpad calculations, graphs and variables? Document pages will stay.</p>
+        <div class="row"><button type="submit" class="danger" autofocus>OK</button>
+          <button type="button" data-action="cancel">Cancel</button></div></form>`,()=>{
+        clearScratchpad(work);
+        close();
+        calc.show(calc.page==='calculate'?'calculate':'graph',0);
+      });
+      return;
+    }
+    const hasCurrent=Boolean(work.current && work.documents[work.current]);
+    const host=dialog('Save to Document…',`<form data-panel="save-scratch">
+      <p>Select Scratchpad contents to save to a document:</p>
+      <label class="check"><input type="checkbox" name="calculate" checked>Calculate</label>
+      <label class="check"><input type="checkbox" name="graph" checked>Graph</label>
+      <p>Save to:</p>
+      <label class="check"><input type="radio" name="target" value="new" ${hasCurrent?'':'checked'}>New Document</label>
+      <label class="check"><input type="radio" name="target" value="current" ${hasCurrent?'checked':'disabled'}>Current Document</label>
+      <div class="row"><button type="submit" class="primary" autofocus>Save</button>
+        <button type="button" class="secondary" data-action="cancel">Cancel</button></div></form>`,data=>{
+      const index=saveScratchpad(work,{calculate:data.has('calculate'),graph:data.has('graph'),current:data.get('target')==='current'});
+      close();
+      this.open(index);
+    });
+    const save=host.querySelector('[type=submit]');
+    host.querySelector('form').onchange=event=>{
+      // WebKit does not always focus a clicked checkbox. Keep the next
+      // action from the keypad on exactly the field the user just touched.
+      event.target.focus({preventScroll:true});
+      save.disabled=!host.querySelector('[type=checkbox]:checked');
+    };
+  }
   command(command) {
     const [cmd,a,b]=command.split(':');
     const calc=this.calc, {work}=calc;
     if (cmd==='new') return this.create();
+    if (cmd==='save-scratch' || cmd==='clear-scratch') return this.scratchpad(cmd==='clear-scratch');
     if (cmd==='refresh') return this.calc.render();
     if (cmd==='close') {
+      if (!work.active) return calc.show('home',0);
+      if (this.book.draft) {
+        calc.render();
+        return calc.action('close-draft');
+      }
       work.current=0;
       return calc.show('home',0);
     }
@@ -294,10 +342,11 @@ export class Documents {
     const prev=this.book.problems[this.book.problem-1];
     const hasNext=this.book.problem<this.book.problems.length-1;
     const start=clamp(page-1,0,Math.max(0,pages.length-3));
+    const caption=(problem,index)=>escape(problem.name?problem.name+' · Page '+(index+1):'Page '+(index+1));
     const arrow=(cmd,label,enabled)=>`<button class="arrow" data-cmd="book:${cmd}" aria-label="${label}" ${enabled?'':'disabled'}></button>`;
     const tabs=pages.slice(start,start+3).map((_,i)=>{
       const n=start+i, label=pageName(this.book.problem,n);
-      return page===n?`<button class="active" data-cmd="book:sorter" aria-label="Page Sorter">${label}</button>`:
+      return page===n?`<button class="active" data-cmd="book:sorter" aria-label="Page Sorter" title="${caption(this.problem,n)}">${label}</button>`:
         control('goto:'+this.book.problem+':'+n,label,'Page '+label);
     });
     if (tabs.length<3 && page===0 && prev) {

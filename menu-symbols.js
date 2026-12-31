@@ -4,7 +4,8 @@ import { icon } from './ui.js';
 // Map each operation to its own glyph. The compact vectors are the built-in
 // version. A personal resource table can replace them without changing rows.
 const groups={
-  doc:'doc edit view insert layout refresh settings login lock',
+  doc:'doc edit view insert layout refresh settings login save erase',
+  docSettings:'help settings keyboard help login save lock refresh',
   file:'insert folder closeDark save saveAs refresh download settings rename',
   calculate:'pointer integers angle templates variable book angle units settings',
   actions:'variable erase approx paste erase undo closeDark',

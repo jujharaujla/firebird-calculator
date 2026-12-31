@@ -80,6 +80,7 @@ async function command(op, data) {
       visible = data;
       if (!loop) tick();
       break;
+    case 'game': return engine.game(data.title,data.key);
     case 'calculate': return engine.calculate(data.expr, data.options);
     case 'key': f._fb_key(data.id, +data.down); break;
     case 'touch': f._fb_touch(data.x, data.y, +data.contact, +data.down); break;
@@ -110,7 +111,7 @@ async function command(op, data) {
 self.onmessage = async ({ data: { id, op, data } }) => {
   try {
     const result = await command(op, data);
-    if (id) postMessage({ id, result }, [result?.flash, result?.snapshot].filter(Boolean));
+    if (id) postMessage({ id, result }, [result?.flash, result?.snapshot, result?.rgba?.buffer].filter(Boolean));
   } catch (error) {
     const message = error instanceof WebAssembly.RuntimeError ?
       'The processor stopped. Check the firmware or restart Firebird.' : error.message;

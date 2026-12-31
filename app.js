@@ -6,6 +6,7 @@ import { Panels, confirm } from './panels.js';
 import { connectInput } from './input.js';
 import { Controller } from './controller.js';
 import { capture } from './capture.js';
+import { addSetup } from './boot-options.js';
 import { emptySheet } from './sheet.js';
 import { hasMacSkin, toggleSkin } from './artwork.js';
 
@@ -76,6 +77,10 @@ async function run(cmd) {
     case 'unpair-controller': return controller?.disconnect();
     case 'shortcuts': return panels.shortcuts();
     case 'help': return panels.help();
+    case 'game-1': case 'game-2':
+      if (emu.personal||!emu.on) throw Error('Start the built-in calculator first.');
+      close();
+      return emu.calc.enqueue(()=>emu.calc.play(Number(cmd.slice(-1))));
     case 'profile': return panels.profile();
     case 'create': return panels.profile(true);
     case 'signout':
@@ -83,6 +88,7 @@ async function run(cmd) {
       await storage.signOut();
       await emu.loadProfile();
       close();
+      if (emu.startup==='ask') return panels.boot();
       notice('Signed out. Guest workspace reopened.');
       break;
     case 'storage': case 'save-options': return panels.storagePanel();
@@ -147,6 +153,9 @@ async function run(cmd) {
     case 'builtin': return activate('builtin');
     case 'cold': return activate('cold');
     case 'resume': return activate('saved');
+    case 'boot-options': return panels.boot();
+    case 'os-versions': return panels.versions();
+    case 'add-setup': return addSetup(panels);
     case 'setup': return panels.setup();
     case 'os-update': return panels.update();
     case 'mac-display': return panels.macDisplay();
@@ -162,6 +171,7 @@ async function run(cmd) {
     case 'documents': case 'browse': case 'recent':
       if (!emu.on) return panels.firmware();
       return panels.documents(cmd === 'recent');
+    case 'close-draft': return panels.closeDraft();
     case 'name-draft': case 'new': case 'copy': case 'rename': return panels.editDocument(cmd);
     case 'clear-history': return panels.clearHistory();
     case 'clear-text': return confirm('Clear text?','Delete all text in this application?','Clear',()=>{
@@ -262,6 +272,7 @@ async function start() {
     }
   }
   initialized = true;
+  if (!$('dialog').open && emu.startup==='ask') panels.boot();
   controller=new Controller(emu);
   controller.initialLayout=syncLayout;
   setInterval(()=>{

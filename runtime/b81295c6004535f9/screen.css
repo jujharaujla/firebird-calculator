@@ -47,6 +47,39 @@ p, h1, h2, h3 { margin: 0; }
   position: relative;
   z-index: 2;
 }
+body.save-warning { --alert-size:40px; }
+#save-alert {
+  background:#962c19; color:#fff; display:flex; justify-content:center; align-items:center;
+  gap:9px; padding:3px 12px; font-size:13px; line-height:1.3; min-height:var(--alert-size);
+}
+#save-alert strong { font-weight:730; }
+#save-alert > i { width:18px; }
+#save-detail { margin-left:10px; }
+#save-alert button {
+  font-weight:660; gap:3px; padding:5px 8px; white-space:nowrap; flex:none; margin-left:6px;
+  border-radius:5px; color:#802518; background:#fff;
+}
+#save-alert button:hover { background:#ffeadb; }
+#save-alert button i { width:14px; height:14px; }
+#save-alert button i svg { width:100%; height:100%; }
+#save-alert button:focus-visible { outline-color:white; }
+@media(max-width:735px) {
+  body.save-warning { --alert-size:54px; }
+  #save-alert { font-size:12px; gap:7px; justify-content:space-between; padding:5px 10px; }
+  #save-alert [role=alert] { flex:1; }
+  #save-detail { margin:1px 0 0; display:block; font-size:11.5px; }
+  #save-alert button { margin:0; min-height:31px; }
+}
+@media(max-width:420px) {
+  body.save-warning { --alert-size:65px; }
+  #save-alert > i { display:none; }
+}
+@media(max-height:500px) and (min-width:560px) {
+  body.save-warning { --alert-size:35px; }
+  #save-alert { font-size:12px; padding:2px 6px; }
+  #save-detail { margin-left:6px; display:inline; }
+  #save-alert button { min-height:28px; padding:4px 8px; }
+}
 .brand {
   font-size: 22px;
   font-weight: 730;
@@ -333,7 +366,7 @@ kbd { border: 1px solid #d2dbe6; box-shadow: 0 1px 0 #bec7d2; background: #f8faf
 /* Proportions follow the CX II faceplate. All measurements are relative to
    the housing, so no bitmap or invisible overlay has to track the keypad. */
 .stage {
-  --unit: clamp(282px, min(calc((100svh - 154px) * .472), 92vw), 456px);
+  --unit: clamp(282px, min(calc((100svh - var(--alert-size,0px) - 154px) * .472), 92vw), 456px);
   position: relative;
   width: var(--unit);
 }
@@ -621,17 +654,17 @@ body.white #screen { box-shadow:0 0 0 .23cqw #191a1c,inset 0 .2cqw .3cqw #0003; 
   body.white .key.pressed:hover {filter:brightness(.81);}
 }
 @media (max-height:830px) {
-  .stage { --unit: clamp(278px, calc((100svh - 123px) * .472), 420px); }
+  .stage { --unit: clamp(278px, calc((100svh - var(--alert-size,0px) - 123px) * .472), 420px); }
 }
 @media (max-width:650px) {
-  .stage { --unit: min(94vw,max(284px,calc((100svh - 148px) * .48))); }
+  .stage { --unit: min(94vw,max(284px,calc((100svh - var(--alert-size,0px) - 148px) * .48))); }
 }
 
 
 /* Firebird landscape layout. Housing and controls retain the same proportions. */
 @media (min-width: 810px), (min-width:560px) and (max-height:500px) {
   body.wide .stage {
-    --unit: min(520px,calc((100vw - 160px)*.365),max(255px,calc((100svh - 166px)*.71)));
+    --unit: min(520px,calc((100vw - 160px)*.365),max(255px,calc((100svh - var(--alert-size,0px) - 166px)*.71)));
     width: calc(var(--unit) * 2.73);
   }
   body.wide .device { width: var(--unit); margin-left: auto; }
@@ -662,17 +695,17 @@ body.white #screen { box-shadow:0 0 0 .23cqw #191a1c,inset 0 .2cqw .3cqw #0003; 
   body.wide .face { padding: 0 8.35cqw 1.1cqw; }
 }
 @media (max-width:650px) and (max-height:736px) {
-  body:not(.wide) .stage { --unit: min(94vw, max(238px,calc((100svh - 114px)*.48))); }
+  body:not(.wide) .stage { --unit: min(94vw, max(238px,calc((100svh - var(--alert-size,0px) - 114px)*.48))); }
 }
 @media (max-width:650px) and (max-height:646px) {
   body:not(.wide) .stage {
-    --unit: min(calc(100vw - 70px), max(212px, calc((100svh - 67px)*.48)));
+    --unit: min(calc(100vw - 70px), max(212px, calc((100svh - var(--alert-size,0px) - 67px)*.48)));
     margin-right:50px;
   }
 }
 @media (min-width:560px) and (max-height:500px) {
   body.wide .stage {
-    --unit:min(calc((100vw - 84px)*.365), max(165px,calc((100svh - 84px)*.707)));
+    --unit:min(calc((100vw - 84px)*.365), max(165px,calc((100svh - var(--alert-size,0px) - 84px)*.707)));
     margin-right:52px;
   }
   body.wide .display-frame { width:calc(173cqw - 14px); right:calc(100% + 14px); }
@@ -728,12 +761,12 @@ body.wide .desktop-art #keypad :is(.key,.pad) {
 }
 @media (min-width:810px), (min-width:560px) and (max-height:500px) {
   body.wide .stage:has(.desktop-art) {
-    --unit:min(500px,calc((100vw - 148px)*.365),max(205px,calc((100svh - 162px)*.64)));
+    --unit:min(500px,calc((100vw - 148px)*.365),max(205px,calc((100svh - var(--alert-size,0px) - 162px)*.64)));
   }
 }
 @media (min-width:560px) and (max-height:500px) {
   body.wide .stage:has(.desktop-art) {
-    --unit:min(calc((100vw - 84px)*.365),max(149px,calc((100svh - 84px)*.64)));
+    --unit:min(calc((100vw - 84px)*.365),max(149px,calc((100svh - var(--alert-size,0px) - 84px)*.64)));
   }
 }
 
@@ -778,7 +811,7 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
    the tools on short phones, and put them on their own row otherwise. */
 @media (max-width:809px) and (min-height:501px), (max-width:559px) {
   body.wide .stage {
-    --available:calc(100svh - 143px);
+    --available:calc(100svh - var(--alert-size,0px) - 143px);
     --span:95vw;
     --unit:min(var(--span),440px,max(170px,calc(var(--available)*.46)));
   }
@@ -797,18 +830,18 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
   body.wide .personal-art .display-frame {left:-6cqw;width:112cqw;padding:3cqw 2cqw;}
 }
 @media (min-width:651px) and (max-width:809px) and (min-height:501px) {
-  body.wide .stage {--available:calc(100svh - 120px);}
+  body.wide .stage {--available:calc(100svh - var(--alert-size,0px) - 120px);}
   body.wide .stage .tool-rail {left:calc(100% + 51px);}
 }
 @media (max-width:650px) and (min-height:647px) {
   body.wide .stage nav.tool-rail {position:relative;bottom:auto;}
 }
 @media (max-width:650px) and (min-height:647px) and (max-height:736px) {
-  body.wide .stage {--available:calc(100svh - 112px);}
+  body.wide .stage {--available:calc(100svh - var(--alert-size,0px) - 112px);}
 }
 @media (max-width:559px) and (max-height:646px), (max-width:650px) and (min-height:501px) and (max-height:646px) {
   body.wide .stage {
-    --span:calc(100vw - 70px);--available:calc(100svh - 62px);
+    --span:calc(100vw - 70px);--available:calc(100svh - var(--alert-size,0px) - 62px);
     margin-right:50px;
   }
   body.wide .stage nav.tool-rail {
@@ -820,10 +853,57 @@ body:not(.wide) .firebird #screen,body.wide .firebird #screen {width:100%;margin
   }
 }
 @media (min-width:560px) and (max-height:500px) {
-  body:not(.wide) .stage {--unit:max(118px,calc((100svh - 78px)*.47));}
+  body:not(.wide) .stage {--unit:max(118px,calc((100svh - var(--alert-size,0px) - 78px)*.47));}
 }
 @media (min-width:651px) and (min-height:501px) and (max-height:665px) {
-  body:not(.wide) .stage {--unit:calc((100svh - 120px)*.47);}
+  body:not(.wide) .stage {--unit:calc((100svh - var(--alert-size,0px) - 120px)*.47);}
+}
+
+/* Modes selected by the connected companion. Never persist an embedded
+   layout to the user's normal calculator preference. */
+#unlink { color:#064a40; background:#d6f5e9; border:1px solid #8ad5bb; font-size:12px; padding:6px 9px; border-radius:6px; }
+#unlink:not([hidden]) + [data-action=shortcuts] { display:none; }
+@media(max-width:580px) {
+  #unlink { padding:5px; }
+  #unlink span { display:none; }
+}
+body:is([data-pane=desk],[data-pane=lcd]) { background:#181c22; min-height:100dvh; }
+body:is([data-pane=desk],[data-pane=lcd]) :is(.topbar,footer,.tool-rail) { display:none !important; }
+body:is([data-pane=desk],[data-pane=lcd]) #workspace { background:none; padding:0; }
+body[data-pane=desk].wide .stage {
+  --available:calc(100dvh - var(--alert-size,0px) - 28px);
+  --span:95vw; margin:0;
+}
+@media(min-width:810px),(min-width:560px) and (max-height:500px) {
+  body[data-pane=desk].wide .stage {
+    --unit:min(600px,calc((100vw - 48px)*.365),max(139px,calc(var(--available)*.71)));
+  }
+  body[data-pane=desk].wide .stage:has(.personal-art) {
+    --unit:min(580px,calc((100vw - 48px)*.365),max(135px,calc(var(--available)*.635)));
+  }
+}
+body[data-pane=lcd] :is(.stage,.device,.face,.display-frame) { display:contents !important; }
+body[data-pane=lcd] :is(.device,.face,.display-frame)::before,
+body[data-pane=lcd] :is(.device,.face,.display-frame)::after,
+body[data-pane=lcd] :is(.badge,#keypad) { display:none !important; }
+body[data-pane=lcd] #workspace #screen {
+  width:min(100vw,calc((100dvh - var(--alert-size,0px))*4 / 3));
+  height:auto; margin:0; aspect-ratio:4/3; border-radius:0; box-shadow:none;
+}
+/* Pyro windows supply their own menubar and taskbar. Reserve enough height
+   for the bottom row even on a small phone with browser controls visible. */
+@media (max-width:559px) and (max-height:646px) {
+  body[data-pane=device]:not(.wide) .stage {
+    --unit:min(calc(100vw - 70px),max(130px,calc((100dvh - var(--alert-size,0px) - 62px)*.47)));
+  }
+  body[data-pane=desk].wide .stage:not(:has(.personal-art,.firebird)) {
+    --unit:min(95vw,max(125px,calc(var(--available)*.456)));
+  }
+}
+@media (min-width:560px) and (max-width:809px) and (min-height:501px) {
+  body[data-pane=desk].wide .stage:not(:has(.personal-art,.firebird)) {
+    --unit:min(95vw,440px,max(170px,calc(var(--available)*.456)));
+  }
 }
 
 /* Generated by scripts/firebird-keypad.py from source/qml/Keypad.qml. GPLv3. */
@@ -1038,6 +1118,22 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #display .app-bar button[data-cmd=angle] {font:580 3.5cqw/1 var(--type); width:9cqw; justify-content:end;}
 .app-bar button:hover {background:#9abee756;}
 .app-bar .battery {margin:0;}
+#display .lcd-bar .power-menu {
+  display:flex;align-items:center;justify-content:center;flex:none;color:inherit;
+  padding:0;width:4.3cqw;height:6.5cqw;
+}
+#display .lcd-bar .power-menu :is(.battery,.resource-icon) {margin:0;}
+#display .desktop .power-menu {margin-left:auto;}
+#display .lcd-bar .power-menu:hover {background:#9abee756;}
+#display .app-bar .doc-title {
+  font:inherit;color:inherit;width:100%;height:6.5cqw;padding:0;
+  display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit;
+}
+#display .app-bar .key-status {
+  font:600 2.8cqw/1 var(--type);letter-spacing:.02em;white-space:nowrap;align-self:flex-start;margin-top:1cqw;
+}
+#display .app-bar .key-status:empty {display:none;}
+#display .app-bar:has(.key-status:not(:empty)) > span {padding-right:0;}
 #display .app-bar .lcd-tabs {
   display:flex; height:7.25cqw; align-self:flex-end;
   color:black; align-items:stretch; margin-bottom:-1.24cqw; flex:none;
@@ -1122,9 +1218,24 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
   background:#101010; margin-right:.2cqw; margin-top: -.45cqw;
 }
 .lcd-error {
-  position: absolute; inset: auto 1.6cqw 1.6cqw; font: 4.6cqw/1.2 var(--type);
-  padding: 2.2cqw 3cqw; background: #fff7d8; border: .35cqw solid #d89138;
-  color: #79330c; z-index: 4; box-shadow: 0 .45cqw 1cqw #0003;
+  position:absolute; inset:8.6cqw 0 auto; display:flex; align-items:center;
+  gap:2cqw; font:600 4.5cqw/1.2 var(--type); padding:1.25cqw 2.25cqw;
+  background:#a5261c; color:white; z-index:4; box-shadow:0 .4cqw .8cqw #0003;
+  max-height:45%; overflow:auto; overflow-wrap:anywhere;
+}
+.lcd-error::before {
+  content:"!"; display:grid; place-items:center; flex:none; width:5.35cqw; height:5.35cqw;
+  border:.47cqw solid currentColor; border-radius:50%; font:700 4.6cqw/1 sans-serif;
+}
+/* Reserve a row for the error so the expression stays editable underneath it. */
+#display:has(> .app-bar):has(> .lcd-error) {
+  display:grid; grid-template:8.44cqw auto minmax(0,1fr) / minmax(0,1fr);
+}
+#display:has(> .app-bar) > .lcd-error {
+  position:relative; inset:auto; grid-row:2; max-height:24cqw;
+}
+#display:has(> .lcd-error) > .app-bar + :not(.lcd-error,.lcd-popup) {
+  grid-row:3; min-height:0; height:100%;
 }
 .graph-view { display:flex; height:calc(100% - 8.44cqw); }
 .chart { min-width:0; min-height:0; flex:1; background:white; position:relative; }
@@ -1135,6 +1246,17 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
   position:absolute; bottom:1cqw; left:50%; transform:translateX(-50%); background:#fffffff2;
   color:#0921dd; padding:.65cqw 1.5cqw; font:4.65cqw var(--type); width:max-content;
   max-width:97%; white-space:pre-wrap; text-align:center;
+}
+#display #trace.tracing {
+  text-align:right;left:auto;right:12%;transform:none;
+  font:5.15cqw/1.15 var(--math);max-width:92%;padding:0 .6cqw;bottom:1.5cqw;
+}
+#display .with-table #trace.tracing {font-size:4.12cqw;right:4%;}
+#display #trace[data-feature]::before {content:attr(data-feature);font:4.2cqw var(--type);margin-right:2cqw;color:#101010;}
+.trace-entry {
+  position:absolute;left:1.75cqw;bottom:1.5cqw;border:.38cqw solid #181818;
+  font:5cqw/1.32 var(--math);background:white;padding:.4cqw 1.4cqw;z-index:2;
+  max-width:96%;overflow-wrap:anywhere;
 }
 #display .graph-input {
   display:flex; position:absolute; inset:0 0 auto; border-bottom:.34cqw solid #269bc5;
@@ -1162,7 +1284,36 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 .linked-table .table-view .coord-table :is(td,th) {min-width:0;font-size:3.75cqw;}
 #display .linked-table .table-actions {height:7cqw;justify-content:end;}
 #display .linked-table .table-actions button {width:9cqw;font-size:4.6cqw;}
+/* The split table fits five values and its equation header on the LCD. */
+#display .function-table {position:relative;background:#e8e8e8;overflow:hidden;border:.35cqw solid #bcbcbc;}
+#display .function-table.focused {border-color:#00a58f;}
+#display .with-table:has(.function-table:not(.focused)) .chart {box-shadow:inset 0 0 0 .33cqw #269bc5;}
+.value-grid {position:absolute;inset:0 4.35cqw 7.15cqw 0;overflow:hidden;}
+.value-grid table {width:100%;height:100%;table-layout:fixed;border-collapse:collapse;font:4.65cqw/1.04 var(--type);}
+.value-grid th {height:16.45cqw;font:4.65cqw/1.02 var(--type);vertical-align:top;padding:.85cqw 0 0;text-align:center;}
+.value-grid th div:first-child {white-space:nowrap;}
+.value-grid th small {color:#080808;font-size:4.1cqw;}
+#display .value-grid [data-cmd] {cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#display .value-grid .value-formula {height:8.2cqw;line-height:7.9cqw;border-top:.24cqw solid #d9d9d9; margin:1.55cqw 0 0 1.2cqw;text-align:left;font:4.75cqw/7.8cqw var(--math);}
+.value-grid td {height:20%;border-top:.26cqw solid #d8d8d8;border-right:.23cqw solid #e5e5e5;text-align:right;padding:0 1.85cqw 0 .4cqw;font-variant-numeric:tabular-nums;}
+.value-grid td:first-child {background:#d2d2d2;border-color:#e9e9e9;}
+.value-grid tr:first-child td {border-top:.33cqw solid #aaa;}
+.value-grid td[aria-selected=true] {box-shadow:inset 0 0 0 .65cqw #8995a2;}
+.focused .value-grid td[aria-selected=true] {box-shadow:inset 0 0 0 .88cqw #2077c9;}
+.value-grid td:hover {background:#deeaf6;}
+.function-table .integer::after {content:".";}
+.value-rail {position:absolute;inset:0 0 7.2cqw auto;width:4.35cqw;display:flex;flex-direction:column;background:#eee;border-left:.28cqw solid #999;}
+#display .value-rail button {display:flex;align-items:center;justify-content:center;font:4.1cqw/1 Arial;color:black;height:5cqw;}
+#display .value-rail button:empty {flex:1;}
+#display .value-rail button:hover {background:#d3e7fa;}
+.value-rail i {position:absolute;height:5cqw;left:.6cqw;right:.6cqw;background:#a5a5a5;pointer-events:none;}
+.value-footer {position:absolute;inset:auto 0 0;display:flex;align-items:stretch;height:7.2cqw;border-top:.35cqw solid #999;}
+#display .value-footer button {width:7cqw;color:#333;font:4.5cqw/1 var(--type);justify-content:center;}
+#display .value-footer button:first-child {flex:1;min-width:0;border-right:.25cqw solid #999;text-align:left;display:block;padding:0 1.5cqw;}
 .bounds-overlay {position:absolute;inset:0;pointer-events:none;}
+#display .graph-mode {position:absolute;top:0;left:0;width:6cqw;height:6cqw;background:white;border:0;box-shadow:.35cqw .35cqw #252525;pointer-events:auto;}
+#display .graph-mode :is(img,svg) {width:5cqw;height:5cqw;}
+.bounds-overlay .bound-range {position:absolute;top:0;bottom:0;background:#4577b91a;}
 .bounds-overlay .bound-line { position:absolute;inset:0 auto 0 0; border-left:.75cqw dotted #111; }
 .bounds-overlay .bound-line.fixed { border-left:.5cqw solid #ababab; }
 .bounds-overlay b,.bounds-overlay span {position:absolute; background:#fff; border:.32cqw solid #101010; font:4.3cqw/1.1 var(--type); padding:.55cqw; left:1cqw; }
@@ -1301,6 +1452,7 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #display .lcd-popup .template-grid .operator-icon {font-size:1.08em;}
 #display .template-grid button > sup { margin-left:.02em; }
 #display .template-grid .ratio { font-size:.78em; }
+#display #program-screen {display:block;width:100%;height:100%;image-rendering:pixelated;cursor:pointer;}
 
 /* Page tabs, the Sorter and the layouts use the same 320 × 240 coordinate
    system as the Home screen. The enclosing LCD clips every application. */
@@ -1363,6 +1515,10 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #display .lcd-popup[data-menu="insert"] button:is(:nth-child(3),:nth-child(11)),
 #display .lcd-popup[data-menu="layout"] button:nth-child(7) {border-top:.32cqw solid #aaa;margin-top:.55cqw;}
 #display .lcd-popup[data-menu="doc"] {min-width:52.9cqw;}
+#display .lcd-popup[data-menu="doc"]:has(button:nth-child(10)) button {min-height:5.91cqw;}
+#display .lcd-popup[data-menu="doc"]:has(button:nth-child(10)) .menu-symbol {height:5.91cqw;}
+#display .lcd-popup[data-menu="doc"] button:nth-child(9) {border-top:.32cqw solid #aaa;}
+#display .lcd-popup[data-menu="docSettings"] {top:auto;bottom:1cqw;}
 .sheet-layout {
   display:grid; height:calc(100% - 8.44cqw);
   grid-template-columns:minmax(0,var(--split-x)) minmax(0,var(--rest-x));
@@ -1686,6 +1842,38 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #dialog .number-list button:not(:focus):hover,#dialog .device-picker button:not(:focus):hover {background:#dceafa;color:#111;}
 #dialog[data-type=settings-menu] #dialog-body {padding-top:1.2cqw;}
 #dialog .system-info p {margin:.8cqw 0 2cqw;}
+#screen #dialog[data-type=save-scratch] {
+  width:54.1cqw;border:.31cqw solid #ddd;box-shadow:0 .55cqw .35cqw .4cqw #0002,0 0 0 100cqw #0001;
+}
+#dialog[data-type=save-scratch] .dialog-head {
+  height:7.6cqw;border:0;margin:0 1.55cqw;
+}
+#dialog[data-type=save-scratch] .dialog-head h2 {font-size:4.86cqw;}
+#dialog[data-type=save-scratch] #close-dialog {display:none;}
+#dialog[data-type=save-scratch] #dialog-body {padding:1.2cqw 1.55cqw 1.45cqw;}
+#dialog #dialog-body [data-panel=save-scratch] {gap:1.14cqw;}
+#dialog [data-panel=save-scratch] :is(p,label.check) {margin:0;font:400 4.27cqw/5.95cqw var(--type);color:#585858;}
+#dialog [data-panel=save-scratch] label.check {padding-left:1.55cqw;gap:1.35cqw;}
+#dialog [data-panel=save-scratch] label.check:has(input:disabled) {color:#aaa;}
+#dialog [data-panel=save-scratch] input {
+  width:4.1cqw;height:4.1cqw;margin:0;padding:0;flex:none;
+  appearance:none;border:.36cqw solid #484848;border-radius:0;background:#fff;
+}
+#dialog [data-panel=save-scratch] input[type=radio] {border-radius:50%;width:4.55cqw;height:4.55cqw;}
+#dialog [data-panel=save-scratch] input[type=radio]:checked {
+  background:radial-gradient(circle,#2077c9 0 .96cqw,white 1.04cqw);
+}
+#dialog [data-panel=save-scratch] input[type=checkbox]:checked::after {
+  content:"";display:block;width:1.8cqw;height:1cqw;border:solid #2077c9;border-width:0 0 .5cqw .5cqw;
+  transform:translate(.57cqw,.68cqw) rotate(-45deg);
+}
+#dialog [data-panel=save-scratch] input:focus {outline-offset:.35cqw;}
+#dialog :is([data-panel=save-scratch],[data-panel=clear-scratch]) .row {justify-content:flex-end;gap:1.6cqw;margin-top:1.1cqw;}
+#dialog :is([data-panel=save-scratch],[data-panel=clear-scratch]) .row button {flex:0 0 auto;min-width:15.6cqw;font:400 4.3cqw var(--type);padding:1cqw 1.65cqw;}
+#screen #dialog[data-type=clear-scratch] {width:72cqw;}
+#screen #dialog[data-type=close-draft] {width:72cqw;}
+#dialog [data-panel=close-draft] .row {justify-content:flex-end;}
+#dialog [data-panel=close-draft] .row button {min-width:16.25cqw;min-height:7.8cqw;padding:.95cqw 1.7cqw;flex:none;}
 #dialog .window-values {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);grid-auto-flow:column;gap:1.2cqw 3cqw;}
 #dialog [data-panel=window] .window-values label {grid-template-columns:33% 1fr;}
 #dialog [data-panel=analysis] .bounds label {display:flex;align-items:start;gap:1cqw;}
@@ -1805,3 +1993,15 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #dialog [data-panel=regression] .row {margin-top:auto;justify-content:flex-end;gap:1.6cqw;}
 #dialog [data-panel=regression] .row button {min-width:15.5cqw;flex:0 0 auto;font:4.35cqw var(--type);padding:.4cqw 2.2cqw;}
 #plot [data-equation]:active {cursor:grabbing;}
+
+/* The system picker stays within the same logical LCD as every other panel. */
+#dialog .boot .tabs button { flex:1; }
+#dialog .boot .tabs button:not(.active):focus { color:#17365d;background:#e6f3ff; }
+#dialog .boot [role=status],#dialog [data-panel=add-system] [role=status] {
+  border-left:1.3cqw solid #137bd0;background:#e2f0ff;padding:1cqw 2cqw;color:#10365e;
+}
+#dialog .boot .link { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block; }
+#dialog form[data-panel=add-system] .panel-form { display:grid;gap:1.65cqw; }
+#dialog form[aria-busy=true]:is(.boot,[data-panel=boot],[data-panel=add-system]) { pointer-events:none; }
+#dialog [data-panel=versions] label:not(.check) { grid-template-columns:29% minmax(0,1fr); }
+#dialog [data-panel=versions] :is(p,.check) { font-size:4cqw; }

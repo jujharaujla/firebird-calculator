@@ -525,3 +525,18 @@ body[data-pane=lcd] #workspace #screen {
   width:min(100vw,calc((100dvh - var(--alert-size,0px))*4 / 3));
   height:auto; margin:0; aspect-ratio:4/3; border-radius:0; box-shadow:none;
 }
+/* Pyro windows supply their own menubar and taskbar. Reserve enough height
+   for the bottom row even on a small phone with browser controls visible. */
+@media (max-width:559px) and (max-height:646px) {
+  body[data-pane=device]:not(.wide) .stage {
+    --unit:min(calc(100vw - 70px),max(130px,calc((100dvh - var(--alert-size,0px) - 62px)*.47)));
+  }
+  body[data-pane=desk].wide .stage:not(:has(.personal-art,.firebird)) {
+    --unit:min(95vw,max(125px,calc(var(--available)*.456)));
+  }
+}
+@media (min-width:560px) and (max-width:809px) and (min-height:501px) {
+  body[data-pane=desk].wide .stage:not(:has(.personal-art,.firebird)) {
+    --unit:min(95vw,440px,max(170px,calc(var(--available)*.456)));
+  }
+}

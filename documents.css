@@ -59,6 +59,10 @@
 #display .lcd-popup[data-menu="insert"] button:is(:nth-child(3),:nth-child(11)),
 #display .lcd-popup[data-menu="layout"] button:nth-child(7) {border-top:.32cqw solid #aaa;margin-top:.55cqw;}
 #display .lcd-popup[data-menu="doc"] {min-width:52.9cqw;}
+#display .lcd-popup[data-menu="doc"]:has(button:nth-child(10)) button {min-height:5.91cqw;}
+#display .lcd-popup[data-menu="doc"]:has(button:nth-child(10)) .menu-symbol {height:5.91cqw;}
+#display .lcd-popup[data-menu="doc"] button:nth-child(9) {border-top:.32cqw solid #aaa;}
+#display .lcd-popup[data-menu="docSettings"] {top:auto;bottom:1cqw;}
 .sheet-layout {
   display:grid; height:calc(100% - 8.44cqw);
   grid-template-columns:minmax(0,var(--split-x)) minmax(0,var(--rest-x));

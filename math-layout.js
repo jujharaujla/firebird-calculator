@@ -1,7 +1,14 @@
+import {answerText} from './answer-data.js';
 import { escape } from './ui.js';
 import { pretty, format } from './workspace.js';
 
 export function numericAnswer(row,digits) {
+  if (row.noSolution) return '"No solution found"';
+  if (row.list||row.matrix) return mathHTML(answerText(row,x=>format(x,digits)));
+  if (row.decimal) {
+    const value=format(row.v,digits);
+    return /^−?\d+$/.test(value)?value+'.':value;
+  }
   if (row.unit) return format(row.v,digits)+' '+escape(row.unit);
   if (!row.exact) return format(row.v,digits);
   const [num,den] = row.exact.split('/');

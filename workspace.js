@@ -1,6 +1,6 @@
 import {readFunctions} from './functions.js';
 import {readBoxes} from './note-data.js';
-import {validUnit} from './units.js';
+import {readAnswer,scalarAnswer} from './answer-data.js';
 import {blankGeometry,readGeometry} from './constructions.js';
 import {readRelations} from './relations.js';
 import {readFit,readModels} from './regression.js';
@@ -110,6 +110,53 @@ export function newBook(title,settings,source) {
   }
   return book;
 }
+export function draftTitle(work) {
+  let i=1;
+  while (work.documents.some(book=>book.title==='Document '+i)) ++i;
+  return 'Document '+i;
+}
+
+// Scratchpad has its own variable namespace. In a current document keep
+// the copied pages together in a new problem, so the two scopes cannot
+// silently overwrite each other's variables or functions.
+export function saveScratchpad(work,{calculate,graph,current}) {
+  if (work.active!==0) throw Error('Open Scratchpad first.');
+  if (!calculate && !graph) throw Error('Select Calculate, Graph or both.');
+  const target=current && work.current ? work.documents[work.current] : null;
+  if (current && !target) throw Error('No current document.');
+  if (target?.problems.length>=30) throw Error('This document already has 30 problems. Choose New Document.');
+  if (!target && work.documents.length>=51) throw Error('Save a backup and remove a document first.');
+  const source=work.documents[0],problem=newProblem();
+  for (const key of ['vars','ratios','models','functions','stat']) problem[key]=structuredClone(source[key]);
+  problem.pages=[];
+  function add(app,fields) {
+    const page=newPage(app);
+    for (const key of fields) page.panes[0][key]=structuredClone(source[key]);
+    problem.pages.push(page);
+  }
+  if (calculate) add('calculate',['input','history']);
+  if (graph) add('graph',['graph','tableStart','tableStep']);
+  if (target) {
+    target.problem=target.problems.push(problem)-1;
+    target.modified=Date.now();
+    return work.current;
+  }
+  const book=newBook(draftTitle(work),work.settings);
+  book.draft=true;
+  book.problems=[problem];
+  return work.documents.push(book)-1;
+}
+
+export function clearScratchpad(work) {
+  if (work.active!==0) throw Error('Open Scratchpad first.');
+  const scratch=work.documents[0],empty=newSheet();
+  // Older backups can include other app data in slot zero. A request to
+  // clear Calculate and Graph must leave unrelated notes and lists intact.
+  for (const key of ['input','history','graph','tableStart','tableStep','vars','ratios','models','functions','stat'])
+    scratch[key]=empty[key];
+  scratch.modified=Date.now();
+}
+
 export function currentProblem(book) { return book.problems?.[book.problem]; }
 export function currentPage(book) {
   const problem=currentProblem(book);
@@ -250,12 +297,13 @@ function readPane(item,named) {
     }
     doc.input = string(item.input);
     doc.last = validApp(item.last) && (named || item.last!=='blank') ? item.last : 'calculate';
-    doc.history = item.history.slice(-120).filter(row => row && typeof row.q === 'string' && Number.isFinite(row.v))
-      .map(row => {
-        const fit=readFit(row.fit);
-        return {q:string(row.q),v:row.v,...(row.done===true?{done:true}:{}),...(fit?{fit}:{}),...(validUnit(row.unit)?{unit:row.unit}:{}),
-          ...(validRatio(row.exact) && numeric(row.exact)===row.v?{exact:row.exact}:{})};
-      });
+    doc.history = item.history.slice(-120).flatMap(row=>{
+      if (typeof row?.q!=='string') return [];
+      const answer=readAnswer(row);
+      if (!answer) return [];
+      const fit=answer.v===null?null:readFit(row.fit);
+      return [{q:string(row.q),...answer,...(row.done===true?{done:true}:{}),...(fit?{fit}:{})}];
+    });
     doc.program.source=string(item.program?.source,12000);
     doc.program.output=string(item.program?.output,6000);
     doc.data.input=string(item.data?.input);
@@ -342,7 +390,7 @@ export function complete(value) {
   return depth>0 && depth<=16 && value.length+depth<=240 ? value+')'.repeat(depth) : value;
 }
 export function mathOptions(sheet, settings, scope=sheet) {
-  return { ans: sheet.history.at(-1)?.v ?? 0, vars: scope.vars, degrees: settings.degrees, gradians:settings.gradians };
+  return { ans: scalarAnswer(sheet.history.at(-1)), vars: scope.vars, degrees: settings.degrees, gradians:settings.gradians };
 }
 
 export function parseLine(source) {

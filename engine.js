@@ -98,7 +98,7 @@ export async function boot({ rom, flash, snapshot } = {}) {
     throw Error('The built-in ARM firmware did not finish booting.');
   }
   function calculate(raw, { degrees = false, gradians = false, ans = 0, vars = {}, start = 0, step = 0,
-                            count = 1, plot = false } = {}) {
+                            count = 1, plot = false, variable } = {}) {
     const expr = normalizeExpression(raw);
     if (!Number.isInteger(count) || count < 1 || count > 640) throw Error('Invalid sample count.');
     memory.setUint32(8, count, true);
@@ -110,7 +110,9 @@ export async function boot({ rom, flash, snapshot } = {}) {
       memory.setFloat64(40 + i * 8, vars[String.fromCharCode(97 + i)] ?? NaN, true);
     }
     f.HEAPU8.set(new TextEncoder().encode(expr + '\0'), offset + 248);
-    memory.setUint32(504, +plot, true);
+    if (variable!==undefined && (!plot || typeof variable!=='string' || !/^[a-df-z]$/.test(variable)))
+      throw Error('Choose a variable from a to z other than e.');
+    memory.setUint32(504,variable===undefined?Number(Boolean(plot)):2+variable.charCodeAt(0)-97,true);
     const serial = memory.getUint32(508, true);
     if (!f._fb_wake() || f._fb_run(6000) !== 1 || memory.getUint32(508, true) === serial) {
       throw Error('Calculation timed out. Restart the calculator and try a simpler expression.');
@@ -119,5 +121,29 @@ export async function boot({ rom, flash, snapshot } = {}) {
     if (error) throw Error(errors[error] ?? errors[1]);
     return Array.from({length: count}, (_, i) => memory.getFloat64(512 + 8 * i, true));
   }
-  return { f, product, calculate };
+  function game(title,key) {
+    if (![1,2].includes(title)||!Number.isInteger(key)||!(key>=0&&key<=8||key>=100&&key<135))
+      throw Error('Choose a game and a valid key.');
+    memory.setUint32(8,0,true);
+    memory.setUint32(12,title,true);
+    memory.setUint32(504,key,true);
+    const serial=memory.getUint32(508,true);
+    if(!f._fb_wake() || f._fb_run(1500)!==1 || memory.getUint32(508,true)===serial || memory.getUint32(4,true))
+      throw Error('The sample program did not respond.');
+    const ptr=memory.getFloat64(512,true),status=memory.getFloat64(520,true);
+    const count=320*240;
+    if (!Number.isInteger(ptr)||ptr<65536||ptr+count*2>0x310000||ptr%2||!Number.isSafeInteger(status))
+      throw Error('No picture from the sample program.');
+    const color=new Uint16Array(f.HEAPU8.buffer,offset+ptr,count);
+    const rgba=new Uint8ClampedArray(count*4);
+    for(let i=0;i<count;i++) {
+      const value=color[i],red=value>>11,green=(value>>5)&63,blue=value&31;
+      rgba[i*4]=(red<<3)|(red>>2);
+      rgba[i*4+1]=(green<<2)|(green>>4);
+      rgba[i*4+2]=(blue<<3)|(blue>>2);
+      rgba[i*4+3]=255;
+    }
+    return {rgba,level:(status&255)+1,won:!!(status&256),moves:status>>>16};
+  }
+  return { f, product, calculate, game };
 }

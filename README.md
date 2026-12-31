@@ -1,8 +1,10 @@
 # Firebird Calculator
 
-**Version 3.8** · [Pyro terminal](https://jujharaujla.github.io/pyro-terminal/) · [Studio](https://jujharaujla.github.io/pyro-terminal/#studio) · [Controller](https://jujharaujla.github.io/pyro-terminal/#controller) · [What works and what still needs testing](https://jujharaujla.github.io/pyro-terminal/status.html)
+**Version 3.9** · [Pyro desktop](https://jujharaujla.github.io/pyro-terminal/) · [Studio](https://jujharaujla.github.io/pyro-terminal/#studio) · [Controller](https://jujharaujla.github.io/pyro-terminal/#controller) · [What works and what still needs testing](https://jujharaujla.github.io/pyro-terminal/status.html)
 
 You can keep using this calculator directly. Choose **Help → Open Pyro controller** for a detached keypad that controls this same session. The [launcher and Studio](https://github.com/jujharaujla/pyro-terminal) have a separate source repository.
+
+**New in 3.9** — Save Scratchpad to a document with **doc → A**, or try `nSolve(3x-7=5x-1,x)`. Help has two original puzzles running inside Firebird. Under **Boot options**, switch between saved setups or set the profile to ask each time. The offline version list contains reference data for 43 updates. It includes no TI firmware and cannot install Ndless.
 
 **New in Graphs** — **Ctrl+T** opens a linked function table. **Ctrl+Tab** switches focus. Choose **Menu → 2 → 5** in the table for start, step and Auto/Ask options. Choose **Menu → 5 → 1** on the graph, type an x value and press Enter to trace it. Enter again pins the point.
 

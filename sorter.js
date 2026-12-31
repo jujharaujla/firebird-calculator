@@ -110,7 +110,7 @@ export class PageSorter {
   }
   bar() {
     return `<div class="lcd-bar sorter-bar"><span>${this.book.draft?'*Unsaved Document':escape(this.book.title)}</span>${this.grabbing?
-      `<b role="status">${icon('grab')} ${this.book.problem+1}.${this.target+1}</b>`:''}${battery()}</div>`;
+      `<b role="status">${icon('grab')} ${this.book.problem+1}.${this.target+1}</b>`:''}<button class="power-menu" data-cmd="menu:docSettings" aria-label="Settings and Status">${battery()}</button></div>`;
   }
   html(thumbnail) {
     const book=this.book;

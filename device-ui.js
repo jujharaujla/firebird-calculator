@@ -175,7 +175,7 @@ export function panelKey(k,shift=false,ctrl=false) {
     if (enter || k===' ') return openPicker(field);
     if (k==='ArrowLeft' || k==='ArrowRight') return selectBy(field,k==='ArrowLeft'?-1:1);
   }
-  if (field.matches('input:not([type=checkbox]):not([type=file]),textarea')) {
+  if (field.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea')) {
     if (enter) field.form?.requestSubmit();
     else edit(field,k,shift,ctrl);
     return;
@@ -189,7 +189,7 @@ export function panelKey(k,shift=false,ctrl=false) {
 export function panelKeyboard(event) {
   if (!$('dialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const key = ({F3:'doc',F4:'menu',Delete:'Backspace'})[event.key] ?? event.key;
-  const native = event.target?.matches?.('input:not([type=checkbox]):not([type=file]),textarea');
+  const native = event.target?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea');
   if (native && !['ArrowUp','ArrowDown','Tab','Escape','Enter'].includes(key)) return;
   if (['Escape','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' '].includes(key) || key.length===1 ||
       ($('dialog').panelKey && ['menu','doc','Backspace'].includes(key))) {

@@ -23,11 +23,18 @@ function clickSound() {
 export function connectInput(emu) {
   const pointer=new DisplayPointer(emu);
   const latch = {Control:false,Shift:false};
+  const held={Control:false,Shift:false};
+  function report() {
+    if (emu.personal || !emu.on) return;
+    emu.calc.updateModifiers([latch.Control||held.Control?'CTRL':'',
+      latch.Shift||held.Shift?'⇧':'',emu.calc.caps?'CAPS':''].filter(Boolean).join(' '));
+  }
   let pending = [];
   let heldSelect;
   function setModifier(k, value) {
     latch[k] = value;
     pad.latch(k,value);
+    report();
     if (emu.personal) emu.machine?.send('key',{id:k==='Control'?86:85,down:value});
   }
   function clear() {
@@ -62,8 +69,13 @@ export function connectInput(emu) {
       if (emu.busy) return;
       if (emu.work.settings.sound) clickSound();
       if (k === 'Control' || k === 'Shift') {
-        if (event.type !== 'keydown') setModifier(k,!latch[k]);
+        if (!emu.personal && k==='Shift' && latch.Control && event.type!=='keydown') {
+          emu.calc.caps=!emu.calc.caps;
+          clear();
+          report();
+        } else if (event.type!=='keydown') setModifier(k,!latch[k]);
         else if (emu.personal) emu.machine.send('key',{id,down:true});
+        else {held[k]=true;report();}
         return;
       }
       if (emu.personal) {
@@ -71,7 +83,7 @@ export function connectInput(emu) {
         if (latch.Control || latch.Shift) pending.push(setTimeout(clear,140));
       } else {
         if (k==='select' && event.type==='pointerdown' && !latch.Control && !event.ctrlKey &&
-            emu.calc.page==='sorter' && !emu.calc.popup && !emu.calc.documents.sorting.grabbing) {
+            !emu.calc.sample && emu.calc.page==='sorter' && !emu.calc.popup && !emu.calc.documents.sorting.grabbing) {
           const current=emu.calc;
           heldSelect={current,timer:setTimeout(()=>{
             clear();
@@ -79,11 +91,17 @@ export function connectInput(emu) {
           },470)};
           return;
         }
-        emu.calc.key(k,latch.Control || event.ctrlKey,latch.Shift || event.shiftKey);
+        const ctrl=latch.Control||event.ctrlKey, shift=latch.Shift||event.shiftKey;
+        const letter=/^[a-z]$/.test(k);
+        if (latch.Shift && !ctrl && (k==='+' || k==='-') && !emu.calc.popup && !emu.calc.sample && emu.calc.mathEditor) {
+          const current=emu.calc;
+          current.enqueue(()=>current.addTemplate(k==='+'?14:15));
+        } else emu.calc.key(k,ctrl,letter && !ctrl && emu.calc.caps?!shift:shift);
         clear();
       }
     },
     release(k,id) {
+      if (held[k]) {held[k]=false;report();}
       if (k==='select' && heldSelect) {
         const {current}=heldSelect;
         clear();
@@ -122,7 +140,7 @@ export function connectInput(emu) {
     if ($('dialog').open) return;
     if (event.metaKey && event.key.toLowerCase()==='z' && event.target.id!=='notes' && !event.target.matches('[contenteditable]') && emu.on && !emu.personal) {
       event.preventDefault();
-      emu.calc.key('z',true,false);
+      emu.calc.key(event.shiftKey?'y':'z',true,false);
     }
     if (event.metaKey && event.key.toLowerCase() === 's') {
       event.preventDefault();

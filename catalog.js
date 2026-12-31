@@ -15,9 +15,11 @@ const groups=[
   ['Hyperbolic','acosh acoth acsch asech asinh atanh cosh coth csch sech sinh tanh'],
   ['Powers & Roots','cbrt exp hypot ln log log2 root sqrt'],
   ['Probability','nCr nPr'],
+  ['Algebra','nSolve'],
   ['Calculus','nDerivative nInt sumSeq prodSeq'],
 ];
 const argumentsFor={
+  nSolve:['Equation','Variable or guess'],
   atan2:['y','x'],gcd:['Integer 1','Integer 2'],lcm:['Integer 1','Integer 2'],min:['Value 1','Value 2'],
   max:['Value 1','Value 2'],log:['Value','Base'],root:['Value','Index'],hypot:['Leg 1','Leg 2'],
   mod:['Dividend','Divisor'],remain:['Dividend','Divisor'],intDiv:['Dividend','Divisor'],
@@ -33,14 +35,15 @@ const definition={
   intDiv:'Integer division',iPart:'Integer part',fPart:'Fractional part',sign:'Sign',
   deg:'Radians to degrees',rad:'Degrees to radians',root:'Nth root',cbrt:'Cube root',sqrt:'Square root',
   ln:'Natural logarithm',log:'Logarithm',log2:'Binary logarithm',exp:'Exponential',hypot:'Hypotenuse',
-  nCr:'Combinations',nPr:'Permutations',
+  nSolve:'Numerical solve',nCr:'Combinations',nPr:'Permutations',
   nDerivative:'Numerical derivative',nInt:'Definite integral',sumSeq:'Sum of a sequence',prodSeq:'Product of a sequence',
 };
-const examples={gcd:'gcd(27,18) = 9',nCr:'nCr(5,2) = 10',root:'root(27,3) = 3',abs:'abs(−4) = 4',
+const examples={nSolve:'nSolve(3x−7=5x−1,x) = −3.',gcd:'gcd(27,18) = 9',nCr:'nCr(5,2) = 10',root:'root(27,3) = 3',abs:'abs(−4) = 4',
   log:'log(8,2) = 3',sqrt:'sqrt(25) = 5',cos:'cos(0) = 1',sin:'sin(0) = 0',hypot:'hypot(3,4) = 5'};
 const functions=groups.flatMap(([category,list])=>list.split(' ').map(name=>{
   const token=name+'(', args=argumentsFor[name];
   const syntax=name==='log'?'log(Value [, Base])':name==='round'?'round(Value [, Digits])':
+    name==='nSolve'?'nSolve(Eqn, Var [= Guess] [, Lower, Upper])':
     name==='nDerivative'?'nDerivative(Expr, Var=Value [, Order])':token+(args?.join(', ')??'Expr')+')';
   return {label:token,category,token,help:syntax+'\n'+(examples[name]??definition[name]??category)};
 }));

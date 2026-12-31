@@ -5,7 +5,7 @@ import {expandStatistics} from './regression.js';
 const builtins=new Set(('pi e ans define delvar constructor prototype '+
   'sin cos tan asin acos atan sinh cosh tanh sec csc cot sech csch coth asinh acosh atanh '+
   'asec acsc acot asech acsch acoth sqrt cbrt abs ln log exp floor ceil round sign deg rad log2 int root '+
-  'ipart fpart ceiling remain intdiv min max hypot mod ncr npr atan2 gcd lcm '+
+  'ipart fpart ceiling remain intdiv min max hypot mod ncr npr atan2 gcd lcm nsolve '+
   'sumseq prodseq sum product nint integral nderivative derivative at linregmx linregbx').split(' '));
 const binder=/^(?:sumseq|prodseq|sum|product|nint|integral|nderivative|derivative|at)$/;
 const normalized=source=>source.replace(/[∑Σ]/g,'sumseq').replace(/[∏Π]/g,'prodseq')

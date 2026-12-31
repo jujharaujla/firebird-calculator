@@ -137,6 +137,22 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #display .app-bar button[data-cmd=angle] {font:580 3.5cqw/1 var(--type); width:9cqw; justify-content:end;}
 .app-bar button:hover {background:#9abee756;}
 .app-bar .battery {margin:0;}
+#display .lcd-bar .power-menu {
+  display:flex;align-items:center;justify-content:center;flex:none;color:inherit;
+  padding:0;width:4.3cqw;height:6.5cqw;
+}
+#display .lcd-bar .power-menu :is(.battery,.resource-icon) {margin:0;}
+#display .desktop .power-menu {margin-left:auto;}
+#display .lcd-bar .power-menu:hover {background:#9abee756;}
+#display .app-bar .doc-title {
+  font:inherit;color:inherit;width:100%;height:6.5cqw;padding:0;
+  display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit;
+}
+#display .app-bar .key-status {
+  font:600 2.8cqw/1 var(--type);letter-spacing:.02em;white-space:nowrap;align-self:flex-start;margin-top:1cqw;
+}
+#display .app-bar .key-status:empty {display:none;}
+#display .app-bar:has(.key-status:not(:empty)) > span {padding-right:0;}
 #display .app-bar .lcd-tabs {
   display:flex; height:7.25cqw; align-self:flex-end;
   color:black; align-items:stretch; margin-bottom:-1.24cqw; flex:none;
@@ -455,3 +471,4 @@ html:not(.update-ready) #screen [data-action="open-update"] {display:none;}
 #display .lcd-popup .template-grid .operator-icon {font-size:1.08em;}
 #display .template-grid button > sup { margin-left:.02em; }
 #display .template-grid .ratio { font-size:.78em; }
+#display #program-screen {display:block;width:100%;height:100%;image-rendering:pixelated;cursor:pointer;}

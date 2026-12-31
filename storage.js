@@ -173,6 +173,7 @@ export class Storage {
         for (const [name, value] of changes) {
           // Replace chunks and their metadata atomically, including on
           // rollback, a smaller subsequent snapshot, and profile deletion.
+          if (name instanceof IDBKeyRange) { store.delete(name); continue; }
           if (value===null || /:(flash|recovery|snapshot|workspace)$/.test(name)) store.delete(chunkKeys(name));
           if (value === null) store.delete(name);
           else if (value.data instanceof ArrayBuffer && value.data.byteLength>chunkSize) {
@@ -248,6 +249,18 @@ export class Storage {
     this.profile = guest;
   }
 
+  async systemIds() {
+    if (!this.#db) return [];
+    const prefix=this.profile.id+':systems:';
+    const keys=await new Promise((resolve,reject)=>{
+      const store=this.#db.transaction('files').objectStore('files');
+      const req=store.getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    return keys.map(k=>k.slice(prefix.length)).filter(k=>/^[a-f0-9]{24}:kit$/.test(k)).map(k=>k.slice(0,-4));
+  }
+
   async get(file) {
     if (!this.#db) return null;
     const name = this.profile.id + ':' + file;
@@ -268,7 +281,12 @@ export class Storage {
 
   async erase() {
     const { id } = this.profile;
-    const changes = ['workspace','kit','rom','flash','snapshot','mode','recovery','artwork'].map(file => [id + ':' + file, null]);
+    const changes = ['workspace','kit','rom','flash','snapshot','mode','recovery','artwork','slot','startup'].map(file => [id + ':' + file, null]);
+    // Remove every additional machine, including all array-keyed chunks.
+    // Use two separators so this cannot overlap the profile:NAME records.
+    const prefix=id+':systems:';
+    changes.push([IDBKeyRange.bound(prefix,prefix+'\uffff'),null],
+      [IDBKeyRange.bound([prefix],[prefix+'\uffff']),null]);
     changes.push([rememberKey, null], ['profile:' + id, null]);
     await this.#commit(changes);
     cookie.remove('resume');

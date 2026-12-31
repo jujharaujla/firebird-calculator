@@ -36,7 +36,10 @@ export async function screenImage(personal) {
   canvas.width = personal ? 320 : 960;
   canvas.height = personal ? 240 : 720;
   const ctx = canvas.getContext('2d');
-  if (personal) ctx.drawImage($('lcd'),0,0);
+  if (!personal && $('program-screen')) {
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage($('program-screen'),0,0,canvas.width,canvas.height);
+  } else if (personal) ctx.drawImage($('lcd'),0,0);
   else {
     const display = $('display');
     const { width, height } = display.getBoundingClientRect();

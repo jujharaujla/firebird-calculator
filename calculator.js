@@ -1,3 +1,6 @@
+import {Sample} from './games.js';
+import {scalarAnswer,answerText} from './answer-data.js';
+import {nSolve,NoSolution} from './solve.js';
 import {operationIcon} from './menu-symbols.js';
 import { Catalog } from './catalog.js';
 import { Statistics, regressionTable } from './statistics.js';
@@ -42,6 +45,9 @@ const layoutPaths=['','M8 1V15','M1 8H15','M8 1V15 M8 8H15','M8 1V15 M1 8H8',
 function layoutSymbol(i) {
   return glyph(i,`<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#f7f7f7" stroke="#222" d="M1 1H15V15H1Z"/><path fill="none" stroke="#2472c4" d="${layoutPaths[i]}"/></svg>`);
 }
+function menuKey(p,i) {
+  return p.rows[i]?.[4] ?? (i<9?String(i+1):p.kind==='insert'?String.fromCharCode(56+i):'');
+}
 function popupHTML(p,depth=0) {
   if (p.kind==='catalog') return p.html();
   if (p.kind==='template') return `<div class="lcd-popup" data-menu="template" aria-label="Math templates">${gallery(p.index)}</div>`;
@@ -53,7 +59,7 @@ function popupHTML(p,depth=0) {
     const symbol=index>=0 ? appIcon(index) : p.kind==='layouts'?layoutSymbol(i):
       operationIcon(p,i);
     const cmdKey=depth?'ancestor:'+depth+':'+i:'option:'+i;
-    const key=i<9?i+1:p.kind==='insert'?String.fromCharCode(56+i):'';
+    const key=menuKey(p,i);
     return `<button class="${p.index===i?'highlight':''}" data-cmd="${cmdKey}" ${disabled?'disabled':''}>
       ${symbol?`<span class="menu-symbol">${symbol}</span>`:''}<small>${key}</small>${escape(label)}${hint?`<kbd>(${hint})</kbd>`:cmd.startsWith('menu:')?'<i>▸</i>':''}</button>`;
   }).join('');
@@ -91,9 +97,12 @@ export class Calculator {
   #plotCache = new Map();
   #grid = {};
   #undo = [];
+  #redo = [];
   #queue = Promise.resolve();
   #disposed = false;
-  constructor(work, {request, changed, action}) {
+  sample=null;
+  constructor(work, {request, changed, action, game}) {
+    this.gameRequest=game;
     this.work = work;
     this.engine=request;
     this.request=(expr,options)=>request(expandFunctions(expr,this.scope),options);
@@ -134,13 +143,23 @@ export class Calculator {
     this.book.modified = Date.now();
     return this.changed();
   }
+  async play(id) {
+    const sample=new Sample(id,this.gameRequest);
+    await sample.update(8);
+    this.tape.detach();
+    this.documents.stopPreviews();
+    this.popup=null;
+    this.sample=sample;
+    this.render();
+  }
   show(page, index = this.work.active) {
+    this.sample=null;
     if (!pages.includes(page)) return this.action(page);
     if (!this.work.documents[index]) return;
     this.documents.sorting.leave();
     this.work.active = index;
     if (index) this.work.current=index;
-    this.#undo = [];
+    this.clearUndo();
     this.work.screen = page;
     this.graphs.selection=null;
     this.probe.reset();
@@ -174,14 +193,23 @@ export class Calculator {
     this.render();
     return this.action(action);
   }
+  clearUndo() {
+    this.#undo=[];
+    this.#redo=[];
+  }
   checkpoint(extra={}) {
     if (!['calculate','graph','geometry','science','stats'].includes(this.page)) return;
+    this.#redo=[];
     this.#undo.push({text:this.input,cursor:this.cursor,...extra});
     if (this.#undo.length>64) this.#undo.shift();
   }
-  undo() {
-    const before = this.#undo.pop();
+  undo(forward=false) {
+    const before=(forward?this.#redo:this.#undo).pop();
     if (!before) return;
+    this.tape.cancel();
+    const reverse={text:this.input,cursor:this.cursor};
+    if (before.history) reverse.history=this.doc.history;
+    (forward?this.#undo:this.#redo).push(reverse);
     this.input = before.text;
     this.cursor = before.cursor;
     if (before.history) this.doc.history=before.history;
@@ -203,6 +231,7 @@ export class Calculator {
     return this.input.slice(Math.min(this.anchor,this.cursor),Math.max(this.anchor,this.cursor));
   }
   copy(cut=false) {
+    if (this.sample) return '';
     const text=this.selection;
     if (text) {
       this.clipboard=text;
@@ -212,6 +241,7 @@ export class Calculator {
     return text;
   }
   insert(text) {
+    if (this.sample) return;
     if (this.page==='notes'&&this.editingText&&this.notes.rich) return this.notes.insertText(text);
     if (this.page==='geometry'&&this.doc.geometry.canvas) {
       this.geometry.stop();
@@ -343,7 +373,7 @@ export class Calculator {
       saveFunction(scope,name,fn);
     }
     const last=doc.history.at(-1);
-    return this.record({q,done:true,v:last?.v??0,...(last?.exact?{exact:last.exact}:{}),...(last?.unit?{unit:last.unit}:{})});
+    return this.record({q,done:true,...(last?.v===null?{v:null,list:last.list,matrix:last.matrix,noSolution:last.noSolution}:{v:last?.v??0}),...(last?.exact?{exact:last.exact}:{}),...(last?.unit?{unit:last.unit}:{})});
   }
   // Both Calculator and Notes use the same ARM engine, unit handling and
   // rational arithmetic. A background refresh never stores an assignment.
@@ -354,8 +384,17 @@ export class Calculator {
     const measure=quantity(expr,previous);
     if (measure && saveAs) throw Error('Store a number without units.');
     if (saveAs&&Object.hasOwn(scope.functions,saveAs)) throw Error('Delete the function '+saveAs+' first.');
-    const [approx]=await this.engine(measure?.expr??expr,{...mathOptions(doc,settings,scope),ans:previous?.v??0});
-    const exact=(measure||approximate||settings.mode==='approximate')?null:
+    const options={...mathOptions(doc,settings,scope),ans:scalarAnswer(previous)};
+    const solve=/^nsolve\s*\((.*)\)$/i.exec(expr);
+    let approx;
+    if (solve) {
+      try { approx=await nSolve(solve[1],this.engine,options); }
+      catch (error) {
+        if (!(error instanceof NoSolution)||saveAs) throw error;
+        return {v:null,noSolution:true};
+      }
+    } else [approx]=await this.engine(measure?.expr??expr,options);
+    const exact=(solve||measure||approximate||settings.mode==='approximate')?null:
       exactValue(expr,scope.ratios,previous?previous.exact??null:'0/1');
     const v=measure?measure.convert(approx):exact?numeric(exact):approx;
     if (!Number.isFinite(v)) throw Error('Result out of range.');
@@ -364,13 +403,13 @@ export class Calculator {
       if (exact) scope.ratios[saveAs]=exact;
       else delete scope.ratios[saveAs];
     }
-    return {v,...(exact?{exact}:{}),...(measure?{unit:measure.unit}:{})};
+    return {v,...(solve?{decimal:true}:{}),...(exact?{exact}:{}),...(measure?{unit:measure.unit}:{})};
   }
   async record(row) {
     const doc=this.doc;
     doc.history.push(row);
     if (doc.history.length > 120) doc.history.shift();
-    this.#undo = [];
+    this.clearUndo();
     doc.input = '';
     this.tape.reset();
     this.anchor=null;
@@ -425,7 +464,7 @@ export class Calculator {
     const g = this.doc.graph;
     this.trace = null;
     this.marker = result;
-    this.#undo = [];
+    this.clearUndo();
     g.index = result.curve;
     g.relation=-1;
     g.entry=false;
@@ -446,7 +485,7 @@ export class Calculator {
     }
     this.graphs.selection=null;
     if (cmd === 'next') {
-      this.#undo=[];
+      this.clearUndo();
       this.graphs.next();
     }
     if (cmd === 'zoom-in'||cmd==='zoom-out') {
@@ -615,14 +654,14 @@ export class Calculator {
     if (cmd.startsWith('geo:')) return this.geometry.command(cmd.slice(4));
     if (cmd.startsWith('catalog:') && this.popup?.kind==='catalog') return this.popup.command(cmd.slice(8));
     if (cmd.startsWith('plot:')) {
-      this.#undo=[];
+      this.clearUndo();
       return this.graphs.command(cmd.slice(5));
     }
     if (cmd.startsWith('book:')) return this.documents.command(cmd.slice(5));
     if (cmd.startsWith('menu:')) return this.openMenu(cmd.slice(5));
     if (cmd.startsWith('activity:')) return activityCommand(this,cmd.slice(9));
     if (cmd==='approximate') { this.render(); return this.evaluate(true); }
-    if (cmd==='undo') { this.render(); return this.undo(); }
+    if (cmd==='undo'||cmd==='redo') { this.render(); return this.undo(cmd==='redo'); }
     if (cmd==='paste') return this.insert(this.clipboard);
     if (cmd==='clear-entry') {
       if (this.editingText) { this.render(); return this.action('clear-text'); }
@@ -670,12 +709,14 @@ export class Calculator {
   }
   enqueue(fn) {
     this.#queue = this.#queue.then(()=>{ if (!this.#disposed) return fn(); }).catch(error => {
+      this.sample=null;
       this.error = error.message || 'The calculation failed.';
       this.render();
     });
     return this.#queue;
   }
   click(event) {
+    if (this.sample) return this.enqueue(()=>this.sample?.tap(event.clientX,event.clientY));
     const tile = event.target.closest('[data-home]');
     const item = event.target.closest('[data-cmd]');
     if (this.popup && !/^(option|ancestor|catalog):/.test(item?.dataset.cmd)) {
@@ -708,6 +749,12 @@ export class Calculator {
   key(k, ctrl, shift) { return this.enqueue(()=>this.#handle(k,ctrl,shift)); }
   async #handle(k,ctrl,shift) {
     this.error = '';
+    if(this.sample) {
+      if (k==='Home') return this.show('home');
+      if (k==='Escape'||k==='scratch') {this.sample=null;return this.render();}
+      if (!ctrl) return this.sample.key(k);
+      return;
+    }
     if (this.popup) {
       const p = this.popup;
       if (p.kind==='catalog') return p.key(k,ctrl,shift);
@@ -723,8 +770,9 @@ export class Calculator {
       if (k === 'Escape' || k === 'ArrowLeft') this.popup = p.parent;
       else if (k==='Home') return this.show('home');
       else if (k === 'menu') this.popup = null;
-      else if (/^[1-9]$/.test(k) && p.rows[+k-1]) return this.choose(+k-1);
-      else if (p.rows.length>9 && /^[ab]$/i.test(k) && p.kind==='insert') return this.choose(9+(k.toLowerCase()==='b'?1:0));
+      else if (/^[1-9]$/.test(k) && p.rows[+k-1] && menuKey(p,+k-1)===k) return this.choose(+k-1);
+      else if (p.rows.length>8 && /^[ab]$/i.test(k) && p.rows.some((row,i)=>menuKey(p,i)===k.toUpperCase()))
+        return this.choose(p.rows.findIndex((row,i)=>menuKey(p,i)===k.toUpperCase()));
       else if ((vertical(k) || k==='Tab') && p.rows.length) {
         const step=k==='Tab'&&shift?-1:delta(k);
         for (let n=0;n<p.rows.length;n++) {
@@ -799,7 +847,21 @@ export class Calculator {
       if (this.notes.key(k,ctrl,shift)) return;
       if (this.notes.current&&isEnter(k)) return this.notes.evaluate(ctrl);
     }
+    if (ctrl && k==='y' || shift && k==='Escape') return this.undo(true);
     if (ctrl && (k === 'z' || k === 'Escape')) return this.undo();
+    if (ctrl && (k==='8'||k==='2') && (this.page==='calculate' || this.page==='program')) {
+      this.tape.cancel();
+      const selection=$('notes')?.selectionStart??this.cursor;
+      this.cursor=k==='8'?this.input.slice(0,selection).lastIndexOf('\n')+1:this.input.indexOf('\n',selection);
+      if (this.cursor<0) this.cursor=this.input.length;
+      this.anchor=null;
+      this.touch();
+      return this.render();
+    }
+    if (ctrl && this.page==='calculate' && ['7','9','3','1'].includes(k)) {
+      if (k==='1') { this.tape.cancel(); this.touch();return this.render(); }
+      return this.tape.move(k==='7'?-this.doc.history.length:(k==='9'?-1:1)*this.tape.pageStep());
+    }
     if (ctrl && (k === 's' || k === 'scratch')) return this.action(this.book.draft?'name-draft':'save');
     if (ctrl && k === '.') return this.action('capture');
     if (ctrl && k==='n') return this.documents.create();
@@ -900,7 +962,7 @@ export class Calculator {
     if (this.page === 'graph' && (k === 'Tab' || vertical(k))) {
       if (this.input && this.input!==this.doc.graph.functions[this.doc.graph.index]) await this.acceptGraph();
       this.graphs.next(k==='ArrowUp'||shift?-1:1);
-      this.#undo=[];
+      this.clearUndo();
       return this.graphs.change();
     }
     if (['science','geometry'].includes(this.page) && (k === 'Tab' || vertical(k))) return this.openMenu('type');
@@ -919,9 +981,16 @@ export class Calculator {
     if (ctrl && control[k]) return this.insert(control[k]);
     if (k === 'var' || choices[k]) return this.openMenu(k);
     if (normal[k]) return this.insert(normal[k]);
-    if (k.length === 1) this.insert(k);
+    if (k.length === 1) this.insert(shift && !ctrl?k.toUpperCase():k);
   }
 
+  caps=false;
+  modifiers='';
+  updateModifiers(value=this.modifiers) {
+    this.modifiers=value;
+    const indicator=$('display')?.querySelector('.key-status');
+    if (indicator) indicator.textContent=value;
+  }
   bar() {
     if (this.page==='sorter') return this.documents.sorting.bar();
     const scratch=!this.work.active;
@@ -929,9 +998,11 @@ export class Calculator {
     const tab=(target,label,symbol,active)=>`<button class="${active?'active':''}" data-cmd="${target}" aria-label="${label}">${glyph(symbol,icon(symbol))}</button>`;
     const {html:tabs,count}=scratch?{count:0,html:`<div class="lcd-tabs">${tab('calculate','Scratchpad Calculate','scratch',this.page==='calculate')}${tab('graph','Scratchpad Graph','graph',this.page!=='calculate')}</div>`}:this.documents.tab();
     return `<div class="lcd-bar app-bar${scratch?' scratch':''}" data-app="${this.page}" style="--tabs:${count}">
-      ${tabs}<span>${escape(title)}</span>
-      ${button('angle',this.settings.gradians?'GRAD':this.settings.degrees?'DEG':'RAD','Change angle mode')}
-      ${battery(scratch)}${button('home',glyph(scratch?'closeDark':'close',icon('close')),'Close page')}
+      ${tabs}<span><button class="doc-title" data-cmd="menu:doc" aria-label="Documents menu" title="${escape(title)}">${escape(title)}</button></span>
+      <i class="key-status" aria-live="polite"></i>
+      <button data-cmd="angle" aria-label="Change angle mode" title="${this.settings.gradians?'Gradians':this.settings.degrees?'Degrees':'Radians'}">${this.settings.gradians?'GRAD':this.settings.degrees?'DEG':'RAD'}</button>
+      <button class="power-menu" data-cmd="menu:docSettings" aria-label="Settings and Status" title="Simulated battery · Settings and Status">${battery(scratch)}</button>
+      ${button(scratch?'home':'book:close',glyph(scratch?'closeDark':'close',icon('close')),scratch?'Close Scratchpad':'Close document')}
     </div>`;
   }
   editor(hint) {
@@ -944,7 +1015,7 @@ export class Calculator {
   calcHTML() {
     return `<div class="paper">
       <div class="tape">${this.doc.history.map((row,i) =>
-        `<button class="history${row.fit?' regression-history':''}" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.done?'Done':row.fit?'stat.results':row.exact||format(row.v,this.settings)}${!row.done&&row.unit?' '+escape(row.unit):''}">${this.tape.part(i,false,row.fit?escape(row.q):historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings,i))}</button>`).join('')}</div>
+        `<button class="history${row.fit?' regression-history':''}" data-cmd="recall:${i}" aria-label="Recall ${escape(row.q)} = ${row.done?'Done':row.fit?'stat.results':escape(answerText(row,x=>format(x,this.settings)))}">${this.tape.part(i,false,row.fit?escape(row.q):historyMath(row.q))}${this.tape.part(i,true,answerHTML(row,this.settings,i))}</button>`).join('')}</div>
       ${this.editor('')}${this.tape.rail()}
     </div>`;
   }
@@ -1065,6 +1136,7 @@ export class Calculator {
   }
   render() {
     if (this.#disposed) return;
+    if(this.sample) return this.sample.render();
     const display = $('display');
     let content='';
     if (this.page === 'calculate') content=this.calcHTML();
@@ -1084,6 +1156,7 @@ export class Calculator {
     this.documents.stopPreviews();
     this.tape.detach();
     display.innerHTML = html;
+    this.updateModifiers();
     if (this.page==='sorter') this.documents.sorting.focus();
     if (this.page==='geometry') this.geometry.attach();
     if (this.page==='notes') this.notes.attach();

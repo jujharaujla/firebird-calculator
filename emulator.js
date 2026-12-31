@@ -3,6 +3,8 @@ import { readBinary } from './binary.js';
 import { Machine } from './machine.js';
 import { validatePair, validateDocument } from './engine.js';
 import { readUpdate } from './updates.js';
+import { releaseNumber } from './versions.js';
+import { primary, fields, systemId, systemKey, systemData, systemInfo, startupValue, loadSystems } from './systems.js';
 import { blankWorkspace, restore } from './workspace.js';
 import { addCopies, keepDraft, clearDraft } from './recovery.js';
 import { Calculator } from './calculator.js';
@@ -35,7 +37,34 @@ export class Emulator {
   personal = false;
   busy = false;
   on = false;
-  kit = null;
+  slot = primary;
+  kits = new Map();
+  startup = 'last';
+  get kit() { return this.kits.get(this.slot); }
+  getSystem(name,id=this.slot) { return this.storage.get(systemKey(id,name)); }
+  async setStartup(value) {
+    if (startupValue(value,this.kits)!==value) throw Error('Choose a saved calculator.');
+    await this.storage.save({startup:value});
+    this.startup=value;
+  }
+  async labelSystem(id,info) {
+    const kit=this.kits.get(id);
+    if (!kit) throw Error('Choose a saved calculator.');
+    const updated=systemInfo({...kit,name:info.name,ndless:info.ndless,version:info.version});
+    await this.storage.save(systemData(id,{kit:updated}));
+    this.kits.set(id,updated);
+  }
+  async removeSystem(id) {
+    if (!this.kits.has(id)) throw Error('Choose a saved calculator.');
+    if (this.personal && id===this.slot) await this.start('builtin');
+    const changes=systemData(id,Object.fromEntries(fields.map(k=>[k,null])));
+    if (id===this.slot) changes.slot=[...this.kits.keys()].find(k=>k!==id)??primary;
+    if (this.startup===id) changes.startup='last';
+    await this.storage.save(changes);
+    this.kits.delete(id);
+    this.slot=changes.slot??this.slot;
+    this.startup=changes.startup??this.startup;
+  }
   importing = false;
   work = blankWorkspace();
   #tail = Promise.resolve();
@@ -58,6 +87,7 @@ export class Emulator {
     this.calc?.dispose();
     this.work = work;
     this.calc = new Calculator(work,{
+      game: (title,key) => this.machine.run('game',{title,key}),
       request: (expr,options) => this.machine.run('calculate',{expr,options}),
       action: this.action,
       changed: () => this.changed(),
@@ -111,12 +141,12 @@ export class Emulator {
     if (!this.temporary || this.busy || this.storage.available || this.personal)
       throw Error('Export this workspace to keep a copy.');
     this.busy=true;
-    let work,kit;
+    let work,systems;
     try {
       await this.storage.init({guestOnly:true});
       const stored=await this.storage.get('workspace');
       const saved=stored?restore(stored):blankWorkspace();
-      kit=await this.storage.get('kit');
+      systems=await loadSystems(this.storage);
       work=addCopies(saved,this.work);
       await this.storage.save({workspace:work});
     } catch (error) {
@@ -127,13 +157,15 @@ export class Emulator {
     } finally { this.busy=false; }
     clearDraft();
     this.temporary=null;
-    this.kit=kit;
+    Object.assign(this,systems);
     this.#version=this.#saved=0;
     this.useWork(work);
     saveStatus('Saved locally');
   }
   async loadProfile() {
-    const [kit,stored,mode] = await Promise.all(['kit','workspace','mode'].map(key=>this.storage.get(key)));
+    const [systems,stored,mode]=await Promise.all([
+      loadSystems(this.storage),this.storage.get('workspace'),this.storage.get('mode'),
+    ]);
     const work = stored ? restore(stored) : blankWorkspace();
     let art=null;
     try { art=await prepareArtwork(await this.storage.get('artwork')); }
@@ -143,14 +175,15 @@ export class Emulator {
     this.#version = this.#saved = 0;
     const profile = this.storage.profile;
     $('profile').querySelector('span').textContent = this.storage.signedIn ? profile.name : 'Sign in';
-    this.kit = kit;
+    Object.assign(this,systems);
     this.personal = false;
     this.useWork(work);
-    if (this.kit && mode === 'personal') {
-      try { await this.start('saved',null,false); return; }
-      catch { notice('Could not resume the saved firmware. Open the model menu to try a cold boot.',true); }
+    const requested=this.kits.has(this.startup)?this.startup:this.startup==='last'&&mode==='personal'?this.slot:null;
+    if (requested && this.kits.has(requested)) {
+      try { await this.start('saved',null,false,{id:requested}); return; }
+      catch { notice('Could not resume the saved firmware. Open Boot options to try a cold boot.',true); }
     }
-    await this.start('builtin',null,mode === 'personal');
+    await this.start('builtin',null,false);
   }
 
   #event(source, event, data) {
@@ -186,43 +219,56 @@ export class Emulator {
     $('mode').textContent = 'Powered off';
     $('power').dataset.tip = $('power').ariaLabel = 'Power on';
   }
-  async start(mode, files, saveMode = true) {
+  async start(mode, files, saveMode = true, target = {}) {
+    const {id=this.slot,progress=()=>{}}=target;
+    if (!systemId(id)) throw Error('Choose a saved calculator.');
+    if (mode!=='builtin'&&!files&&!this.kits.has(id)) throw Error('No saved calculator here.');
     if (this.busy || this.importing) throw Error('Finish the current operation first.');
     if (files) validatePair(...files);
     this.busy = true;
     const personal = mode !== 'builtin';
     let next;
     try {
+      progress('Saving your current work…');
       await this.flush();
-      if (this.on && this.personal) await this.saveFirmware(mode !== 'cold');
+      if (this.on && this.personal) await this.saveFirmware(mode !== 'cold' || this.slot!==id);
       if (!this.on) {
         $('display').innerHTML = '<div class="startup"><img src="./assets/firebird.svg" alt="">Starting Firebird…</div>';
       }
       const options = {};
       if (personal) {
-        options.rom = files ? await files[0].arrayBuffer() : await this.storage.get('rom');
-        options.flash = files ? await readBinary(files[1]) : await this.storage.get('flash');
+        progress('Reading Boot1 and flash…');
+        options.rom = files ? await files[0].arrayBuffer() : await this.getSystem('rom',id);
+        options.flash = files ? await readBinary(files[1]) : await this.getSystem('flash',id);
         if (!options.rom || !options.flash) throw Error('This profile has no saved firmware.');
         validatePair({size: options.rom.byteLength}, {size: options.flash.byteLength});
-        if (!files && mode !== 'cold') options.snapshot = await this.storage.get('snapshot');
+        if (!files && mode !== 'cold') {
+          progress('Restoring saved session…');
+          options.snapshot = await this.getSystem('snapshot',id);
+        }
       }
+      progress('Starting Firebird…');
       next = new Machine((event,data)=>this.#event(next,event,data));
       const transfer = Object.values(options).filter(buffer=>buffer instanceof ArrayBuffer);
       const product = await next.run('boot', options, transfer);
       if (saveMode && this.storage.available) {
-        const changes = {mode:personal ? 'personal':'builtin'};
+        const changes = {mode:personal ? 'personal':'builtin',slot:personal?id:this.slot};
+        const data={};
         if (files) {
-          // Commit a replacement only after the candidate started. Keep the
-          // previous kit intact if either booting or saving fails.
-          changes.kit = {product, size: files[1].size, date: Date.now()};
-          changes.rom = await files[0].arrayBuffer();
-          changes.flash = await readBinary(files[1]);
-          changes.snapshot = null;
-          changes.recovery = null;
-        } else if (mode === 'cold') changes.snapshot = null;
-        await this.storage.save(changes);
-        if (files) this.kit = changes.kit;
+          // Save only after the candidate boots. Large data, the active
+          // system and its label are committed in one local transaction.
+          progress('Saving this calculator locally…');
+          const {name,version,ndless}=target;
+          data.kit=systemInfo({product,name,version,ndless,size:files[1].size,date:Date.now()});
+          data.rom=await files[0].arrayBuffer();
+          data.flash=await readBinary(files[1]);
+          data.snapshot=null;
+          data.recovery=null;
+        } else if (mode==='cold') data.snapshot=null;
+        await this.storage.save({...changes,...systemData(id,data)});
+        if (files) this.kits.set(id,data.kit);
       }
+      if (personal) this.slot=id;
       this.machine?.close();
       this.machine = next;
       this.personal = personal;
@@ -234,7 +280,11 @@ export class Emulator {
         $('display').replaceChildren();
         next.send('begin',!document.hidden);
       }
-      else this.calc.render();
+      else {
+        // A new worker has no guest game state.
+        this.calc.sample=null;
+        this.calc.render();
+      }
       $('mode').textContent = personal ? 'Personal firmware' : 'Built-in calculator';
       $('model-label').textContent = 'TI-Nspire ' + modelName(product);
       document.querySelector('.badge b').textContent = modelName(product);
@@ -259,14 +309,14 @@ export class Emulator {
       await this.#flashSave;
       if (!snapshot) return;
     }
-    const machine = this.machine;
+    const machine = this.machine, id=this.slot;
     this.#flashSave = (async () => {
       if (snapshot) saveStatus('Saving…');
       const result = await machine.run('save',{snapshot});
       if (result.flash || result.snapshot) {
         // Never resume old RAM on top of newer NAND contents.
         if (!result.snapshot) result.snapshot = null;
-        await this.storage.save(result);
+        await this.storage.save(systemData(id,result));
         machine.send('committed');
       }
       saveStatus('Saved locally');
@@ -306,13 +356,14 @@ export class Emulator {
     if (this.importing || this.busy) throw Error('Finish the current operation first.');
     this.busy = true;
     try {
-      await readUpdate(file,this.kit.product);
+      const update=await readUpdate(file,this.kit.product);
       await this.save();
-      const recovery=await this.storage.get('flash');
+      const recovery=await this.getSystem('flash');
       if (!recovery) throw Error('Could not back up the current flash.');
-      const kit={...this.kit,backup:Date.now()};
-      await this.storage.save({recovery,kit});
-      this.kit=kit;
+      const {name,version,ndless}=this.kit;
+      const kit={...this.kit,backup:Date.now(),previous:{name,version,ndless},sent:releaseNumber(update.version)};
+      await this.storage.save(systemData(this.slot,{recovery,kit}));
+      this.kits.set(this.slot,kit);
       this.importing=true;
     } finally { this.busy=false; }
     try { await this.machine.run('import',{file,os:true}); }
@@ -321,9 +372,9 @@ export class Emulator {
     notice('Update sent. Check the calculator for installation status.');
   }
   async restoreFlash() {
-    const [rom,flash]=await Promise.all(['rom','recovery'].map(k=>this.storage.get(k)));
+    const [rom,flash]=await Promise.all(['rom','recovery'].map(k=>this.getSystem(k)));
     if (!rom || !flash) throw Error('The previous flash could not be loaded.');
-    await this.start('files',[new File([rom],'boot1.img'),new File([flash],'previous.img')]);
+    await this.start('files',[new File([rom],'boot1.img'),new File([flash],'previous.img')],true,this.kit?.previous||{});
     notice('Previous flash restored. Wait for the calculator to start.');
   }
 }

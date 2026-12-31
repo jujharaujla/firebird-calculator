@@ -1,4 +1,5 @@
 // Scratchpad history and selection stay local to each calculator instance.
+import {answerText} from './answer-data.js';
 import { escape } from './ui.js';
 import { pretty } from './workspace.js';
 
@@ -13,9 +14,7 @@ export function selectionHTML(text,anchor,cursor,live=false) {
 }
 
 function answer(row) {
-  if (row.done) return row.q;
-  const number=row.exact?.replace(/\/1$/,'')??String(row.v);
-  return row.unit ? number+row.unit : number;
+  return row.done||row.noSolution?row.q:answerText(row);
 }
 function grouped(value,calc) {
   if (!calc.input || !/^-|\//.test(value)) return value;
@@ -51,6 +50,15 @@ export class History {
       calc.cursor=saved.cursor;
     }
     this.reset();
+  }
+  pageStep() {
+    const tape=document.querySelector('#display .tape');
+    if (!tape) return 1;
+    const bounds=tape.getBoundingClientRect();
+    return Math.max(1,[...tape.querySelectorAll('.history')].filter(row=>{
+      const rect=row.getBoundingClientRect();
+      return rect.top>=bounds.top-1 && rect.bottom<=bounds.bottom+1;
+    }).length);
   }
   move(step) {
     const calc=this.calc,n=calc.doc.history.length;
