@@ -97,7 +97,6 @@ function route() {
   $('present').textContent='Present';
   document.body.dataset.page=page;
   document.title='Firebird · '+labels[page];
-  document.querySelector('meta[name=theme-color]').content=page==='calculator'?'#f5f7fb':'#13171e';
   displaySize();
   const control=['controller','usb','remote'].includes(page);
   nav.hidden=remote;

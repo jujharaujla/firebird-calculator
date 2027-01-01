@@ -132,3 +132,70 @@ test('the old site cookie path remains valid after choosing an optional profile'
   await expect(size(p,'fit')).toHaveText('90%');
   await expect(f(p,'#save-alert')).toBeHidden();
 });
+
+async function palette(p,embedded) {
+  const toolbar=embedded?f(p,'.topbar'):p.locator('.nav');
+  const bar=await toolbar.evaluate(node=>{
+    const paint=el=>{
+      const css=getComputedStyle(el);
+      return [css.backgroundColor,css.color,css.borderBottomColor,css.fontFamily,css.fontSize];
+    };
+    const read=selector=>paint(node.querySelector(selector));
+    return [paint(node),read('.brand'),read('.views'),read('[aria-current]'),
+      read('.scale-tools'),read('.fit'),getComputedStyle(node.querySelector('input')).accentColor];
+  });
+  const screen=await f(p,'#workspace').evaluate(node=>{
+    const workspace=getComputedStyle(node);
+    const plate=node.querySelector('.face');
+    return [workspace.backgroundColor,workspace.backgroundImage,workspace.backgroundSize,
+      getComputedStyle(plate,'::after').backgroundImage,getComputedStyle(plate).getPropertyValue('--plate'),
+      getComputedStyle(node.querySelector('[data-key="7"]')).backgroundColor];
+  });
+  return {bar,screen,theme:await p.locator('meta[name="theme-color"]').getAttribute('content')};
+}
+
+test('Calculator and Studio keep the same colors, including the chosen faceplate',async({page:p})=>{
+  await p.goto('./');
+  await device(p);
+  for(const mode of ['white','dark']){
+    if(mode==='dark'){
+      await f(p,'[data-home="6"]').click();
+      await f(p,'[data-key="3"]').click();
+      await f(p,'[name=face]').selectOption('dark');
+      await f(p,'dialog button[type=submit]').click();
+      await expect(f(p,'body')).not.toHaveClass(/\bwhite\b/);
+    }
+    await p.mouse.move(1,1);
+    const original=await palette(p,true);
+    expect(original.bar[0][0]).toBe('rgb(255, 255, 255)');
+    expect(original.screen[0]).toBe('rgb(243, 246, 250)');
+    expect(original.screen[1]).toContain('radial-gradient');
+    await studio(p);
+    await p.mouse.move(1,1);
+    expect(await palette(p,false)).toEqual(original);
+    for (const id of ['#desk','#album']) await expect(p.locator(id)).toHaveCSS('background-color',original.bar[0][0]);
+    await expect(f(p,'.display-frame')).toHaveCSS('background-image',original.screen[3]);
+    await p.locator('.links a[href="#calculator"]').click();
+    await device(p);
+    await p.mouse.move(1,1);
+    expect(await palette(p,true)).toEqual(original);
+  }
+});
+
+test('phone Studio uses the same tab colors after reload and while presenting',async({page:p})=>{
+  await p.setViewportSize({width:390,height:844});
+  await p.goto('./');
+  await device(p);
+  const initial=await palette(p,true);
+  await studio(p);
+  await p.reload();
+  await expect(f(p,'body')).toHaveAttribute('data-pane','desk');
+  await p.mouse.move(0,0);
+  expect(await palette(p,false)).toEqual(initial);
+  await p.locator('#present').click();
+  await expect(f(p,'body')).toHaveAttribute('data-pane','lcd');
+  await expect(f(p,'#workspace')).toHaveCSS('background-color',initial.screen[0]);
+  await p.locator('#present').click();
+  await expect(f(p,'body')).toHaveAttribute('data-pane','desk');
+  await expect(p.locator('.nav')).toBeVisible();
+});

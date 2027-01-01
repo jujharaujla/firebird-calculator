@@ -132,7 +132,7 @@ for name, data in entries.items():
     if name.startswith("handheld/"):
         alias = name.removeprefix("handheld/")
         if alias.startswith("licenses/") or alias in {
-            "terms.html", "privacy.html", "licenses.html", "information.css", "styles.css",
+            "terms.html", "privacy.html", "licenses.html", "information.css", "styles.css", "theme.css",
             "firebird-offline.zip", "firebird-source.tar.gz", "assets/firebird.svg",
             "assets/app-192.png", "assets/app-512.png", "assets/inter.woff2"
         }:

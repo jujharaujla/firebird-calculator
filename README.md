@@ -6,7 +6,7 @@ Firebird opens directly to a graphing calculator. Switch to Studio to enlarge th
 
 ## Try it
 
-Use **−** and **+** to resize. Each view remembers its own setting from 60% to 180%. On a large screen, drag the slider for finer adjustments. Click the percentage to fit the calculator to the window again. An enlarged calculator can scroll while the toolbar stays in reach.
+Use **−** and **+** to resize. Calculator and Studio share a light toolbar and workspace. Choose a faceplate in **Home → Settings → Handheld Setup**. Both views keep your choice. Each view remembers its own size from 60% to 180%. On a large screen, drag the slider for finer adjustments. Click the percentage to fit the calculator to the window again. An enlarged calculator can scroll while the toolbar stays in reach.
 
 1. Press **A** at Home. Enter `1/2+1/3`. Auto mode displays a stacked fraction.
 2. Open **Studio**, choose **Pin screen** and confirm on the LCD. Plot a function, pin a second screen and choose **Compare**.

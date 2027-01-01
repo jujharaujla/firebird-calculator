@@ -1,6 +1,6 @@
 {
   "name": "firebird-workspace",
-  "version": "4.0.3",
+  "version": "4.0.4",
   "description": "Two views of one local-first graphing calculator with an optional browser keypad.",
   "private": true,
   "license": "GPL-3.0-only",

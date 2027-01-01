@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..',import.meta.url)));
 const app = [
   '.nojekyll','index.html','terms.html','privacy.html','licenses.html','manifest.webmanifest',
-  'styles.css','display.css','handheld.css','information.css','documents.css','catalog.css','device-ui.css','assets/firebird.svg',
+  'theme.css','styles.css','display.css','handheld.css','information.css','documents.css','catalog.css','device-ui.css','assets/firebird.svg',
   'assets/qt-keys.css','assets/qt-keys.png','assets/qt-active.png',
   'assets/app-192.png','assets/app-512.png','assets/inter.woff2','assets/source-sans.woff2',
   ...'activities algebra analysis answer-data app artwork binary boot-options calc-panels calculate-menu calculator capture catalog complex constructions controller data-plot descriptive desktop device-ui distributions documents emulator engine extrema finance function-table functions games geometry geometry-curves geometry-view graph-equations graph-tools graph-trace history home input keypad library mac-package machine math-layout matrices menu-symbols note-data notes number-tools operations panels plot polynomial ports rational recovery regression relations resources sheet solve sorter statistics storage systems touchpad ui units updates versions worker workspace'
@@ -147,7 +147,8 @@ if (portable) {
 // Keep the original module paths available to older documents during a
 // rollout, but only preload the assets this release actually uses.
 const files = app.filter(file=>file!=='.nojekyll' && !file.endsWith('.js') && !sheetFiles.includes(file));
-files.push(...[...bundle.keys()].map(file=>release+file));
+// The information pages load these directly, outside the calculator bundle.
+files.push('theme.css','styles.css',...[...bundle.keys()].map(file=>release+file));
 const script = checked('scripts/offline.js');
 const id = version.update(script).digest('hex').slice(0,16);
 // The digest includes the unmarked page. Mark it before calculating the

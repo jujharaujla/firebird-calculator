@@ -48,7 +48,7 @@ These examples check selected workflows. The browser renders its own fonts, icon
 - **Graph Trace** accepts a typed x value, including expressions such as `1/2`. Use **Menu → 5 → 1**, press Enter to jump and Enter again to leave a point. Click a point to remove it. Type lower and upper bounds during graph analysis.
 - **Ctrl+T** opens a linked function table. Switch focus with **Ctrl+Tab**. In the table, **Menu → 2 → 5** changes start, step and Auto/Ask modes.
 - **Save options** stays visible when storage fails. A second tab can keep its own temporary Guest draft through reloads when session storage is available. Export before closing. After closing the other tab, choose **Save to Guest** to keep this work as new documents. For existing JSON backups choose **Settings → Storage → Import as copies**. **Restore** still replaces the current workspace.
-- **[Calculator and Studio](https://jujharaujla.github.io/firebird-calculator/)** share one live handheld. Use the size controls in the toolbar to zoom from 60% to 180%. Click the percentage to fit again. Each view remembers its own size. Choose **Studio → Keypad** for a second keyboard, or **Help → Open Firebird keypad** in the standalone browser view. A Studio screen capture needs explicit approval on the LCD.
+- **[Calculator and Studio](https://jujharaujla.github.io/firebird-calculator/)** share one live handheld, its faceplate and a light toolbar. Use the size controls in the toolbar to zoom from 60% to 180%. Click the percentage to fit again. Each view remembers its own size. Choose **Studio → Keypad** for a second keyboard, or **Help → Open Firebird keypad** in the standalone browser view. A Studio screen capture needs explicit approval on the LCD.
 
 
 ## Use the handheld

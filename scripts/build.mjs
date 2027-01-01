@@ -25,6 +25,13 @@ const bytes=name=>{
   return content;
 };
 const contents=new Map([...scripts,...styles,...pages,...shared,'scripts/offline.js'].map(n=>[n,bytes(n)]));
+// A direct Studio launch must have its own offline copy of the shared bar.
+const handheld=process.env.FIREBIRD_ROOT || 'calculator/dist';
+const inter=handheld+'/assets/inter.woff2';
+if (!lstatSync(inter).isFile()) throw Error('Missing calculator font');
+contents.set('theme.css',bytes(handheld+'/theme.css'));
+contents.set('inter.woff2',readFileSync(inter));
+contents.set('style.css',contents.get('style.css').replace('./handheld/assets/inter.woff2','./inter.woff2'));
 const games='firebird-samples.zip';
 if(!lstatSync(games).isFile()) throw Error('Missing optional game download.');
 contents.set(games,readFileSync(games));
@@ -42,10 +49,11 @@ const asset=(file,value)=>{
   assets[file]='sha256-'+createHash('sha256').update(value).digest('base64');
 };
 rmSync('dist',{force:true,recursive:true});
-for (const file of [...scripts,...styles]) asset(folder+file,contents.get(file));
+for (const file of [...scripts,...styles,'theme.css','inter.woff2']) asset(folder+file,contents.get(file));
 for (const file of [...shared,games]) asset(file,contents.get(file));
 for (const file of pages) {
   const html=contents.get(file).replace('<html lang="en">','<html lang="en" data-release="'+version+'">')
+    .replace('./handheld/theme.css','./theme.css')
     .replace(/(href|src)="\.\/([\w-]+\.(css|js))"/g,'$1="./'+folder+'$2"');
   asset(file,html);
 }
