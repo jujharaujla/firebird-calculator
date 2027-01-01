@@ -430,10 +430,14 @@ body .device .face.firebird {
 .firebird #keypad .pad button {border:0;box-shadow:none;}
 .firebird #keypad .pad .select {width:29.41176%;height:44.87179%;border-radius:2.5cqw;}
 .firebird #keypad .pad button.pressed {background:transparent;}
-.firebird #keypad .pad .pressed::after {
-  content:'';display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+.firebird #keypad .pad:not([data-touch]) .pressed::after,
+.firebird #keypad .pad[data-touch]::after {
+  content:'';display:block;pointer-events:none;position:absolute;
+  top:50%;left:50%;transform:translate(-50%,-50%);border:0;
   width:3.77cqw;aspect-ratio:1;border-radius:100%;background:#edf200b3;
 }
+.firebird #keypad .pad[data-touch]::after {top:var(--touch-y);left:var(--touch-x);}
+.firebird #keypad .pad[data-touch=contact]::after {background:#8080ffb3;}
 .firebird #keypad .key:focus-visible {outline:2px solid #68cce0;}
 @media(hover:hover) {
   .firebird #keypad .key:hover {background:transparent url("./assets/qt-active.png") var(--origin)/var(--cover) no-repeat;}

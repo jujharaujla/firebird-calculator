@@ -65,22 +65,28 @@ const aliases = {Delete:'Backspace', F1:'Home', F2:'scratch', F3:'doc', F4:'menu
   F6:'var', 'π':'pi', '×':'*', '÷':'/', '−':'-', '√':'sqrt'};
 const navigation = { ArrowUp:[.5,.05], ArrowDown:[.5,.95], ArrowLeft:[.05,.5], ArrowRight:[.95,.5], select:[.5,.5] };
 
-export function mountKeypad({ press, release, move, personal, pointer }) {
+export function mountKeypad({ press, release, move:sendTouch, personal, pointer }) {
   const panel = $('keypad');
   panel.innerHTML = renderKeypad();
   const elements = new Map([...panel.querySelectorAll('[data-key]')].map(b => [b.dataset.key, b]));
   const held = new Map();
   const releases = new Map();
+  // Firebird's desktop NButton uses momentary left clicks and a right
+  // button lock. The handheld, touch input and on-screen menus still let
+  // a visitor tap Ctrl or Shift once before pressing the next key.
+  const desktopMouse = event => personal() && event.pointerType==='mouse' && !!panel.closest('.firebird');
+  const lockRef = k => 'fixed:'+k;
+  const locked = k => held.has(lockRef(k));
   function highlight(k, active) { elements.get(k)?.classList.toggle('pressed', active); }
   function down(ref, k, event) {
-    if (held.has(ref)) return;
+    if (held.has(ref) || locked(k)) return;
     const item = {k, time: performance.now()};
     held.set(ref, item);
     clearTimeout(releases.get(k));
     releases.delete(k);
     highlight(k, true);
     if (navigation[k] && personal()) move(...navigation[k], true, true);
-    else press(k, keys.get(k), event);
+    else press(k, keys.get(k), event, desktopMouse(event));
     if (!personal() && ['Backspace','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k)) {
       item.timer = setTimeout(() => {
         item.repeat = setInterval(() => press(k, keys.get(k), event), 75);
@@ -92,6 +98,7 @@ export function mountKeypad({ press, release, move, personal, pointer }) {
     if (!item) return;
     held.delete(ref);
     const {k} = item;
+    if (ref===lockRef(k)) elements.get(k).removeAttribute('aria-pressed');
     clearTimeout(item.timer);
     clearInterval(item.repeat);
     if ([...held.values()].some(other => other.k === k)) return;
@@ -106,6 +113,13 @@ export function mountKeypad({ press, release, move, personal, pointer }) {
     else releases.set(k, setTimeout(end, delay));
   }
   function clear() {
+    clearTimeout(releaseTouch);
+    releaseTouch=null;
+    if (drag) {
+      clearTimeout(drag.timer);
+      drag=null;
+      pad.querySelectorAll('.pressed').forEach(el=>el.classList.remove('pressed'));
+    }
     if (slide) {
       pad.querySelector('.select')?.classList.remove('pressed');
       slide=null;
@@ -117,25 +131,54 @@ export function mountKeypad({ press, release, move, personal, pointer }) {
       release(k, keys.get(k));
     }
     releases.clear();
-    if (personal()) move(.5, .5, false, false);
+    if (touching) move(.5, .5, false, false);
   }
-  let drag,slide;
+  let drag,slide,releaseTouch,touching=false;
   const pad = panel.querySelector('.pad');
+  function move(x,y,contact,down) {
+    clearTimeout(releaseTouch);
+    releaseTouch=null;
+    touching=contact||down;
+    if (touching && panel.closest('.firebird')) {
+      pad.dataset.touch=down?'press':'contact';
+      pad.style.setProperty('--touch-x',Math.max(0,Math.min(x,1))*100+'%');
+      pad.style.setProperty('--touch-y',Math.max(0,Math.min(y,1))*100+'%');
+    } else delete pad.dataset.touch;
+    sendTouch(x,y,contact,down);
+  }
   function point(event) {
     const bounds = pad.getBoundingClientRect();
     return [(event.clientX-bounds.left)/bounds.width, (event.clientY-bounds.top)/bounds.height];
   }
+  panel.addEventListener('contextmenu', event => {
+    if (personal() && panel.closest('.firebird') && event.target.closest('[data-matrix]')) event.preventDefault();
+  });
   panel.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
     const btn = event.target.closest('button');
+    if (event.button===2 && btn?.hasAttribute('data-matrix') && desktopMouse(event)) {
+      event.preventDefault();
+      const k=btn.dataset.key;
+      if (locked(k)) up(lockRef(k),true);
+      else {
+        down(lockRef(k),k,event);
+        btn.setAttribute('aria-pressed','true');
+      }
+      return;
+    }
+    if (event.button !== 0) return;
     if (!btn && !pad.contains(event.target)) return;
     event.preventDefault();
     panel.setPointerCapture(event.pointerId);
     if (pad.contains(event.target) && personal()) {
+      if (drag) return;
       const [x,y] = point(event);
-      drag = {ref:event.pointerId, x, y, moved:false};
+      drag = {ref:event.pointerId, x, y, startX:x, startY:y, moved:false, down:false};
       move(x,y,true,false);
-      drag.timer = setTimeout(() => { if (drag) move(x,y,true,true); }, 200);
+      drag.timer = setTimeout(() => {
+        if (!drag) return;
+        drag.down=true;
+        move(drag.x,drag.y,true,true);
+      }, 200);
       btn?.classList.add('pressed');
       return;
     }
@@ -164,11 +207,15 @@ export function mountKeypad({ press, release, move, personal, pointer }) {
     }
     if (drag?.ref !== event.pointerId) return;
     const [x,y] = point(event);
-    if (Math.hypot(x-drag.x, y-drag.y) > .04) {
+    // Firebird's Qt pad is 119 by 78 units with a five-unit dead zone.
+    // Moving early cancels the click. Moving while held keeps it pressed.
+    if (Math.abs(x-drag.startX)*119>5 || Math.abs(y-drag.startY)*78>5) {
       clearTimeout(drag.timer);
       drag.moved = true;
-      move(x,y,true,false);
     }
+    drag.x=x;
+    drag.y=y;
+    move(x,y,true,drag.down);
   });
   function pointerUp(event) {
     if (slide?.id===event.pointerId) {
@@ -180,14 +227,14 @@ export function mountKeypad({ press, release, move, personal, pointer }) {
     }
     up(event.pointerId);
     if (drag?.ref !== event.pointerId) return;
-    const {x,y,moved,timer} = drag;
+    const {x,y,moved,down:heldDown,timer} = drag;
     clearTimeout(timer);
     drag = null;
     pad.querySelectorAll('.pressed').forEach(el => el.classList.remove('pressed'));
-    if (moved || event.type === 'pointercancel') move(x,y,false,false);
+    if (moved || heldDown || event.type !== 'pointerup') move(x,y,false,false);
     else {
       move(x,y,true,true);
-      setTimeout(() => { if (!drag) move(x,y,false,false); }, 100);
+      releaseTouch=setTimeout(() => move(x,y,false,false),100);
     }
   }
   panel.addEventListener('pointerup', pointerUp);

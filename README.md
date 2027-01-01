@@ -19,6 +19,8 @@ If the keypad asks you to finish a dialog, confirm or cancel it on the calculato
 
 Choose **Calculator → Model → Boot options** to choose between your authorized saved setups or the built-in calculator. The version catalog contains file metadata. It cannot install an OS or Ndless. The calculator includes two optional original ARM puzzles accessible through Help. Their [native builds and source](https://jujharaujla.github.io/firebird-calculator/firebird-samples.zip) are experimental.
 
+With personal firmware and the [Firebird for Mac keypad](https://jujharaujla.github.io/firebird-calculator/?view=firebird), right-click a key to hold it and right-click again to release it. Hold the touchpad briefly before sliding to drag. Touchscreens and the built-in calculator let you tap **Ctrl** or **Shift** before the next key.
+
 ### Studio
 
 Use **Load PNG** to add a local LCD capture (4:3, 320 to 3840 pixels wide, 8 MiB maximum). Choose two screen labels, then open **Compare**. Drag the **Wipe** divider to check alignment. **Difference** marks changed pixels in amber after scaling both captures to 320 × 240. Color depth and antialiasing affect this number. A pixel count alone cannot prove parity.

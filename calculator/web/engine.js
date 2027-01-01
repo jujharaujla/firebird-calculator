@@ -99,7 +99,13 @@ export async function boot({ rom, flash, snapshot } = {}) {
   if (!((family >= 12 && family <= 18) || (family >= 28 && family <= 30))) {
     throw Error('Unrecognized calculator model in the flash image.');
   }
-  if (snapshot) f.FS.unlink('/session');
+  if (snapshot) {
+    f.FS.unlink('/session');
+    // A native snapshot includes the keypad matrix and touchpad contacts.
+    // The new browser session has no corresponding held input to release.
+    for (let id=0;id<8*11;id++) f._fb_key(id,false);
+    f._fb_touch(.5,.5,false,false);
+  }
   if (flash) return { f, product };
 
   const offset = f._fb_mailbox();

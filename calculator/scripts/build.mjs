@@ -34,7 +34,7 @@ const source = [
   'source/core/gif-h/LICENSE','source/core/gif-h/gif.h','source/core/os/os-emscripten.cpp','source/core/os/os.h',
   ...readdirSync('source/core').filter(name=>/^[a-z0-9_]+\.(cpp|c|h|S)$/.test(name)).map(name=>'source/core/'+name),
   ...readdirSync('tests').filter(name=>/^[a-z0-9.-]+\.js$/.test(name)).map(name=>'tests/'+name),
-  'tests/fixtures/display.S','tests/fixtures/receiver.c',
+  'tests/fixtures/display.S','tests/fixtures/panel.S','tests/fixtures/receiver.c',
   'scripts/ghidra/UpdateInventory.java','scripts/ghidra/VisualInventory.java','scripts/ghidra/CatalogInventory.java',
 ];
 if (existsSync('playwright.config.js')) source.push('playwright.config.js');

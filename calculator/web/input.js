@@ -50,7 +50,7 @@ export function connectInput(emu) {
     move(x,y,contact,down) {
       if (emu.on && emu.personal) emu.machine.send('touch',{x,y,contact,down});
     },
-    press(k,id,event) {
+    press(k,id,event,desktopMouse) {
       if (pointer.key(k)) return;
       if ($('dialog').open) {
         if (k === 'Shift' || k === 'Control') {
@@ -73,6 +73,9 @@ export function connectInput(emu) {
           emu.calc.padKey(k,true,false);
           clear();
           report();
+        } else if (desktopMouse) {
+          if (latch[k]) setModifier(k,false);
+          emu.machine.send('key',{id,down:true});
         } else if (event.type!=='keydown') setModifier(k,!latch[k]);
         else if (emu.personal) emu.machine.send('key',{id,down:true});
         else {held[k]=true;report();}
@@ -106,6 +109,18 @@ export function connectInput(emu) {
       if (emu.personal && emu.on && id !== undefined && !latch[k]) emu.machine.send('key',{id,down:false});
     },
   });
+  // A locked desktop key must not cross a firmware picker, a profile
+  // dialog or a change of view. Cancel the touchpad hold timer as well.
+  function releaseGuest() {
+    if (!emu.personal) return;
+    clear();
+    pad.clear();
+  }
+  const guard=new MutationObserver(changes=>{
+    if ($('dialog').open || changes.some(change=>change.target===document.body)) releaseGuest();
+  });
+  guard.observe($('dialog'),{attributes:true,attributeFilter:['open']});
+  guard.observe(document.body,{attributes:true,attributeFilter:['data-pane']});
   document.addEventListener('keydown',panelKeyboard,true);
   $('display').addEventListener('click',event=>{
     if (!emu.personal && emu.on && !emu.busy && !event.target.closest('[data-action]')) {
@@ -151,6 +166,7 @@ export function connectInput(emu) {
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',()=>{
     if (!emu.on) return;
+    if (document.hidden) releaseGuest();
     if (emu.personal) emu.machine.send('visibility',!document.hidden);
     if (document.hidden && !emu.busy && !emu.importing) emu.save().catch(showError);
   });

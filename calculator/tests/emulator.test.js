@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { boot, validateDocument, validatePair, MiB } from '../web/engine.js';
-import { rom, flash } from './fixtures.js';
+import { rom, flash, panelROM } from './fixtures.js';
 import { analyze } from '../web/analysis.js';
 import { newSheet } from '../web/workspace.js';
 import { columnData, evaluateSheet, readSheet, toCSV } from '../web/sheet.js';
@@ -177,6 +177,27 @@ test('rejects blank ROMs and unprepared blank flash before machine startup',asyn
   empty.fill(255);
   await assert.rejects(boot({rom,flash:empty}),/flash image is empty/);
 });
+test('a saved CX II session cannot restore a held key or a touch that ended with the tab',async()=>{
+  const firmware={rom:panelROM,flash:flash(132)};
+  function contacts(core) {
+    assert.ok(core._fb_run(120)>=0);
+    const base=core._fb_frame();
+    assert.equal(core.HEAPU8[base+4*88+2],255);
+    return Array.from({length:91},(_,id)=>id).filter(id=>core.HEAPU8[base+4*id+1]===255);
+  }
+  const {f}=await boot(firmware);
+  assert.deepEqual(contacts(f),[]);
+  f._fb_key(86,true);
+  f._fb_key(70,true);
+  f._fb_touch(.25,.5,true,true);
+  assert.deepEqual(contacts(f),[70,86,89,90]);
+  assert.equal(f._fb_snapshot(),1);
+  const restored=await boot({...firmware,snapshot:f.FS.readFile('/session')});
+  assert.deepEqual(contacts(restored.f),[]);
+  restored.f._fb_key(1,true);
+  assert.deepEqual(contacts(restored.f),[1]);
+});
+
 for (const size of [33,132]) {
   test(`${size} MiB machine boots, scans keypad, paints LCD and restores a saved RAM snapshot`,async()=>{
     const firmware = {rom,flash:flash(size)};
