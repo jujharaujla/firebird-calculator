@@ -1,0 +1,215 @@
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+
+const key=(p,k)=>p.locator('[data-key="'+k+'"]').click();
+const act=(p,name)=>p.locator('[data-action="'+name+'"]:visible').last().click();
+const press=async(p,...keys)=>{ for (const key of keys) await p.keyboard.press(key); };
+const app=(p)=>p.locator('[data-menu=apps]');
+const tab=(p)=>p.locator('[data-cmd="book:sorter"]');
+const submit=p=>p.locator('dialog button[type=submit]').click();
+const result=p=>p.locator('output').last();
+async function calc(p,q,v) {
+  await p.keyboard.type(q);
+  await press(p,'Enter');
+  await expect(result(p)).toHaveText(v);
+}
+async function save(p) {
+  await act(p,'save');
+  await expect(p.locator('#notice')).toContainText('saved in this browser');
+}
+test.beforeEach(async({page:p})=>{
+  await p.goto('./');
+  await expect(p.locator('.home-menu')).toBeVisible();
+  await p.locator('[data-home="2"]').click();
+  await expect(app(p).locator('.app-icon')).toHaveCount(9);
+  await expect(app(p)).toBeVisible();
+  await expect(tab(p)).toHaveText('1.1');
+});
+
+test('application choice, Insert, new problems, shared variables, Scratchpad and Current',async({page:p})=>{
+  await press(p,'Escape');
+  await expect(p.locator('.blank-page')).toHaveText('Press menu');
+  await key(p,'menu');
+  await press(p,'1');
+  await calc(p,'x:=1/3','1/3');
+  await press(p,'F3','4','3');
+  await expect(tab(p)).toHaveText('1.2');
+  await calc(p,'x+1/2','5/6');
+  await press(p,'F3','4','1');
+  await expect(tab(p)).toHaveText('2.1');
+  await expect(app(p)).toBeVisible();
+  await press(p,'1');
+  await p.keyboard.type('x');
+  await press(p,'Enter');
+  await expect(p.locator('.lcd-error')).toContainText('no value');
+  await press(p,'Control+Backspace');
+  await calc(p,'x:=7','7');
+  await press(p,'Control+ArrowLeft');
+  await expect(tab(p)).toHaveText('1.2');
+  await calc(p,'x+2','7/3');
+  await key(p,'scratch');
+  await expect(tab(p)).toHaveCount(0);
+  await key(p,'Home');
+  await p.locator('[data-home="5"]').click();
+  await expect(tab(p)).toHaveText('1.2');
+  await press(p,'Control+ArrowRight');
+  await expect(tab(p)).toHaveText('2.1');
+  await calc(p,'x+1','8');
+  await p.reload();
+  await expect(tab(p)).toHaveText('2.1');
+  await calc(p,'x+3','10');
+});
+
+test('split panes, Ctrl+Tab, live graph preview, custom sizes and shrinking without losing work',async({page:p})=>{
+  await press(p,'1');
+  await calc(p,'a:=1/2','1/2');
+  await press(p,'F3','5','2','2');
+  await expect(p.locator('.layout-2 > *')).toHaveCount(2);
+  await key(p,'Control'); await key(p,'Tab');
+  await expect(app(p)).toBeVisible();
+  await press(p,'2');
+  await p.keyboard.type('a*x^2');
+  await press(p,'Enter');
+  await expect(p.locator('#plot path[stroke="#0824ed"]')).toBeVisible();
+  await p.locator('[data-cmd="book:panes:0"]').click();
+  await expect(p.locator('.other-graph svg')).toBeVisible();
+  await calc(p,'a+1','3/2');
+  await press(p,'F3','5','1');
+  await p.locator('select[name=x]').selectOption('60');
+  await submit(p);
+  await save(p);
+  await p.reload();
+  await expect(p.locator('.layout-2 > .active')).toBeVisible();
+  const widths=await p.locator('.layout-2 > *').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().width));
+  expect(widths[0]/widths[1]).toBeCloseTo(1.5,1);
+  await expect(result(p)).toHaveText('3/2');
+  await press(p,'F3','5','2','1');
+  await expect(p.locator('.split')).toHaveCount(0);
+  await press(p,'Control+ArrowRight');
+  await expect(tab(p)).toHaveText('1.2');
+  await expect(p.locator('#plot path[stroke="#0824ed"]')).toBeVisible();
+});
+
+test('page sorter reorders, duplicates, names and deletes, then exports and restores',async({page:p})=>{
+  await press(p,'1');
+  await calc(p,'2+3*4','14');
+  await key(p,'Control');await key(p,'doc');
+  await press(p,'6');
+  await p.locator('#notes').fill('Second page');
+  await press(p,'Control+ArrowUp');
+  await expect(p.locator('.page-sorter button')).toHaveCount(2);
+  await key(p,'menu');await key(p,'6');
+  await p.locator('[name=name]').fill('Algebra');
+  await submit(p);
+  await expect(p.locator('.page-sorter h3')).toHaveText('Algebra');
+  await key(p,'menu');await key(p,'2');
+  await expect(p.locator('[aria-current=page]')).toContainText('1.1 Notes');
+  await key(p,'menu');await key(p,'4');
+  await expect(p.locator('.page-sorter button')).toHaveCount(3);
+  await key(p,'Backspace');await submit(p);
+  await expect(p.locator('.page-sorter button')).toHaveCount(2);
+  await press(p,'Control+ArrowDown');
+  await expect(result(p)).toHaveText('14');
+  await press(p,'F3','1');
+  const file=p.waitForEvent('download');
+  await press(p,'7');
+  const json=await readFile(await (await file).path());
+  const copy=JSON.parse(json);
+  expect(copy.version).toBe(3);
+  expect(copy.documents[1].problems[0].name).toBe('Algebra');
+  await press(p,'Control+i','3');
+  await expect(tab(p)).toHaveText('1.3');
+  await act(p,'settings');await act(p,'storage');
+  await p.setInputFiles('#backup',{name:'backup.json',mimeType:'application/json',buffer:json});
+  await submit(p);
+  await expect(tab(p)).toHaveText('1.2');
+  await press(p,'Control+ArrowLeft');
+  await expect(p.locator('#notes')).toHaveValue('Second page');
+});
+
+test('sorter moves are provisional, support copying across problems and render the source graph',async({page:p})=>{
+  await press(p,'1');
+  await calc(p,'a:=2','2');
+  await press(p,'Control+i','2');
+  await p.keyboard.type('a*x^2');
+  await press(p,'Enter');
+  await expect(p.locator('#plot path[stroke="#0824ed"]')).toBeVisible();
+  await press(p,'F3','4','1','4','Control+ArrowUp');
+  const current=p.locator('.page-sorter [aria-current=page]');
+  await expect(current).toContainText('2.1 Lists & Spreadsheet');
+  await expect(p.locator('.tiny-sheet .selected')).toBeVisible();
+  await expect(p.locator('.thumbnail path[stroke="#0824ed"]')).toBeVisible();
+  await press(p,'Control+c','ArrowLeft');
+  await expect(current).toContainText('1.2 Graphs');
+  await key(p,'Control');await key(p,'select');
+  await press(p,'ArrowLeft');
+  await expect(current).toHaveClass('moving');
+  await expect(current).toContainText('1.1 Graphs');
+  await press(p,'Escape');
+  await expect(current).toContainText('1.2 Graphs');
+  await press(p,'Control+Enter','ArrowLeft','Enter');
+  await expect(current).toContainText('1.1 Graphs');
+  await press(p,'Control+v');
+  await expect(current).toContainText('1.2 Lists & Spreadsheet');
+  await expect(p.locator('.tiny-sheet')).toHaveCount(2);
+  await p.locator('.page-sorter h3').first().click();
+  await expect(p.locator('.page-sorter button')).toHaveCount(1);
+  await press(p,'ArrowRight');
+  await expect(current).toContainText('1.2 Lists & Spreadsheet');
+  await press(p,'Control+x');
+  await expect(current).toContainText('1.2 Calculator');
+  await save(p);
+  await p.reload();
+  await expect(current).toContainText('1.2 Calculator');
+  await press(p,'ArrowLeft','Enter');
+  await expect(p.locator('#plot path[stroke="#0824ed"]')).toBeVisible();
+});
+
+test('layout shortcuts and disabled menu rows follow the selected problem',async({page:p})=>{
+  await press(p,'1','F3','5');
+  const rows=p.locator('[data-menu=layout] button');
+  for (const i of [3,6,7]) await expect(rows.nth(i)).toBeDisabled();
+  await press(p,'Escape','Escape','Control+i','6');
+  await p.locator('#notes').fill('Notes pane');
+  await press(p,'Control+ArrowLeft','Control+4');
+  await expect(p.locator('.split > button')).toContainText('Notes pane');
+  await press(p,'Control+k','2');
+  await expect(p.locator('#notes')).toHaveValue('Notes pane');
+  await press(p,'Control+6');
+  await expect(tab(p)).toHaveText('1.2');
+  await expect(p.locator('#notes')).toHaveValue('Notes pane');
+});
+
+test('document settings remain independent and typed commands work in the Program Editor',async({page:p})=>{
+  await press(p,'9');
+  await p.locator('#notes').fill('a:=1/3\nDisp a+1/2');
+  await press(p,'Control+Enter');
+  await expect(p.locator('.program-view pre')).toHaveText('5/6');
+  await press(p,'Control+i','1');
+  await calc(p,'a+1','4/3');
+  await act(p,'settings');
+  await p.locator('[name=mode]').selectOption('approximate');
+  await p.locator('[name=degrees]').selectOption('deg');
+  await p.locator('[name=digits]').selectOption('4');
+  await submit(p);
+  await calc(p,'a+sin(90)','1.333');
+  await key(p,'Home');await press(p,'a');
+  await calc(p,'1/3','1/3');
+  await act(p,'settings');
+  await expect(p.locator('[name=degrees]')).toHaveValue('rad');
+  await expect(p.locator('[name=digits]')).toHaveValue('10');
+  await p.locator('#close-dialog').click();
+  await key(p,'Home');await p.locator('[data-home="5"]').click();
+  await calc(p,'1/3','0.3333');
+});
+
+test('manual measurements feed a new statistics page and stay in their original application',async({page:p})=>{
+  await press(p,'7');
+  await press(p,'3','Enter','7','Enter');
+  await expect(p.locator('.data-chart circle')).toHaveCount(2);
+  await p.locator('[data-cmd="activity:stats"]').click();
+  await expect(tab(p)).toHaveText('1.2');
+  await expect(p.locator('#tool-results')).toContainText('Mean5');
+  await press(p,'Control+ArrowLeft');
+  await expect(p.locator('.data-chart circle')).toHaveCount(2);
+});

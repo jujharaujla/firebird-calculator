@@ -1,0 +1,10 @@
+[package]
+name = "firebird-handheld-sim"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+nspire-link = { git = "https://github.com/MattFor/nspire-driver", rev = "a909701d76f0012313a8f609a84ad7df7a89f189", default-features = false }
+nspire-sim = { git = "https://github.com/MattFor/nspire-driver", rev = "a909701d76f0012313a8f609a84ad7df7a89f189" }

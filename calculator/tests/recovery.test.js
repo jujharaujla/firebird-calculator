@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { addCopies } from '../web/recovery.js';
+import { activeSheet, blankWorkspace, newBook, restore } from '../web/workspace.js';
+
+test('add copies preserves all original folders, scratch work, drafts and settings',()=>{
+  const guest=blankWorkspace();
+  guest.folders=['One'];
+  guest.documents[0].input='kept';
+  guest.documents.push(newBook('Recovered Scratchpad'),newBook('A'.repeat(42)));
+  const raw=blankWorkspace();
+  raw.settings.degrees=true;
+  raw.documents[0].input='1/2+';
+  raw.documents[0].vars.x=6;
+  raw.documents[0].graph.drafts[0]='x^2';
+  raw.folders=['one'];
+  raw.documents.push({...newBook('A'.repeat(42)),draft:true},{...newBook('Notes'),folder:'one'});
+  const source=restore(raw);
+  const before=structuredClone([guest,source]);
+  const merged=restore(addCopies(guest,source));
+  assert.deepEqual(merged.folders,['One','one (2)']);
+  assert.equal(merged.documents[3].title,'Recovered Scratchpad (2)');
+  assert.equal(merged.documents[3].settings.degrees,true);
+  assert.equal(merged.settings.degrees,false);
+  assert.equal(merged.documents[0].input,'kept');
+  assert.equal(activeSheet(merged.documents[merged.active]).input,'1/2+');
+  assert.equal(merged.documents[3].problems[0].vars.x,6);
+  assert.equal(merged.documents[3].problems[0].pages[1].panes[0].graph.drafts[0],'x^2');
+  assert.equal(merged.documents[4].title,'A'.repeat(38)+' (2)');
+  assert.equal(merged.documents[4].draft,undefined);
+  assert.equal(merged.documents[5].folder,'one (2)');
+  assert.deepEqual([guest,source],before);
+});
+test('an unused scratchpad costs no document slot and limits are atomic',()=>{
+  const saved=blankWorkspace(),temp=blankWorkspace();
+  for (let i=0;i<49;i++) saved.documents.push(newBook('Item '+i));
+  temp.documents.push(newBook('Last'));temp.active=1;
+  const room=addCopies(saved,temp);
+  assert.equal(room.documents.length,51);
+  assert.equal(room.active,50);
+  temp.documents[0].input='1+';
+  assert.throws(()=>addCopies(saved,temp),/50 documents/);
+  assert.equal(saved.documents.length,50);
+  for (let i=0;i<50;i++) saved.folders.push('Folder '+i);
+  temp.documents.pop();temp.folders.push('Another');
+  assert.throws(()=>addCopies(saved,temp),/50 folders/);
+  assert.equal(saved.folders.length,50);
+});

@@ -1,0 +1,94 @@
+import {test,expect} from '@playwright/test';
+const press=async(p,...keys)=>{for (const k of keys) await p.keyboard.press(k);};
+const tap=async(p,...keys)=>{for (const k of keys) await p.locator('[data-key="'+k+'"]').click();};
+const output=p=>p.locator('output').last();
+const entry=p=>p.locator('.entry');
+const draft=(p,q)=>expect(entry(p)).toHaveAttribute('aria-valuetext',q);
+const pick=async(p,name)=>{
+  await tap(p,'template');
+  await p.locator('.template-grid').getByRole('button',{name,exact:true}).click();
+};
+test.beforeEach(async({page:p})=>{
+  await p.goto('./');await expect(p.locator('.home-menu')).toBeVisible();
+  await press(p,'a');
+});
+test('fill both branches from the LCD, use a keypad inequality and inspect saved values on Graphs',async({page:p})=>{
+  await p.keyboard.type('f1(x):=');
+  await pick(p,'Piecewise function, 2 pieces');
+  await draft(p,'f1(x):=piecewise(,,,)');
+  await expect(entry(p).locator('.placeholder')).toHaveCount(4);
+  await press(p,'-','x','Tab','x');await tap(p,'Control','=','5','0');
+  await press(p,'Tab','x','^','2','Tab','x');await tap(p,'Control','=','4','0');
+  await draft(p,'f1(x):=piecewise(-x,x<0,x^2,x≥0)');
+  await expect(entry(p).locator('.math-row')).toHaveCount(2);
+  await press(p,'Enter');await expect(output(p)).toHaveText('Done');
+  await p.keyboard.type('f1(-3)+f1(4)');await press(p,'Enter');await expect(output(p)).toHaveText('19');
+  await p.reload();await expect(output(p)).toHaveText('19');
+  await press(p,'F2');await expect(p.locator('#plot text[data-cmd]').first()).toBeVisible();
+  const caption=p.locator('#plot text[data-cmd]').first();
+  await expect(caption).toHaveAttribute('aria-label',/piecewise.*x≥0/);
+  const fits=()=>caption.evaluate(el=>{
+    const box=el.closest('svg').getBoundingClientRect(),r=el.getBoundingClientRect();
+    return r.width>0&&r.right<=box.right+1&&r.left>=box.left-1;
+  });
+  await expect.poll(fits).toBe(true);
+  await press(p,'Control+t');
+  await expect.poll(fits).toBe(true);
+  await expect(p.locator('#values tbody tr').nth(3).locator('td')).toHaveText(['3','9']);
+  await expect(p.locator('.value-formula')).toHaveAttribute('title',/piecewise\(-x,x<0/);
+  await expect(p.locator('.value-formula .math-row')).toHaveCount(0);
+  await p.locator('.value-formula').click();
+  await expect(p.locator('#dialog [name=expression]')).toHaveValue('piecewise(-x,x<0,x^2,x≥0)');
+});
+test('piece counts, repeated insertion, undo and the otherwise row survive a narrow LCD',async({page:p})=>{
+  await p.setViewportSize({width:360,height:690});
+  await pick(p,'Piecewise function, n pieces…');
+  await expect(p.locator('#screen [data-panel=template-rows]')).toBeVisible();
+  await press(p,'ArrowUp','Enter');await draft(p,'piecewise(,,,,,,,)');
+  await press(p,'Backspace');await draft(p,'');
+  await pick(p,'Piecewise function, 2 pieces');
+  await press(p,'1','Tab','0');
+  await pick(p,'Piecewise function, 2 pieces');
+  await draft(p,'piecewise(1,0,,,,)');
+  await press(p,'Control+z');await draft(p,'piecewise(1,0,,)');
+  await press(p,'Tab','7','Enter');await expect(output(p)).toHaveText('7');
+  await expect(p.locator('.history .otherwise')).toHaveText('otherwise');
+});
+test('equation templates are editable in both directions, saved and solved with ans',async({page:p})=>{
+  await pick(p,'System of n equations…');
+  await press(p,'ArrowDown','Enter');await draft(p,'system(,)');
+  await p.keyboard.type('x+y=1');await press(p,'Tab');
+  await p.keyboard.type('x-y=0');await press(p,'ArrowUp');
+  await expect(entry(p).locator('.math-row').first().locator('.caret')).toHaveCount(1);
+  await press(p,'Enter');await expect(output(p).locator('.math-row')).toHaveCount(2);
+  await p.reload();await expect(output(p).locator('.math-row')).toHaveCount(2);
+  await p.keyboard.type('linSolve(ans,{x,y})');await press(p,'Enter');
+  await expect(output(p)).toHaveText('{1/2,1/2}');
+});
+test('template drawer and Catalog share matrix shortcuts and a dimension prompt inside the display',async({page:p})=>{
+  await tap(p,'template');
+  const icons=p.locator('.template-grid button');
+  await expect(icons).toHaveCount(22);
+  await expect(p.locator('.template-grid svg')).toHaveCount(22);
+  await tap(p,'ArrowDown','ArrowRight','Enter');
+  await draft(p,'[[,][,]]');
+  await press(p,'1','Tab','2','Tab','3','Tab','4','Enter');
+  await expect(output(p).locator('.math-row')).toHaveCount(2);
+  await press(p,'F5','5');
+  await p.getByRole('option',{name:'2 × 1 matrix',exact:true}).click();
+  await press(p,'1','ArrowDown','3','Enter');
+  await expect(output(p).locator('.math-row')).toHaveCount(2);
+  await pick(p,'m × n matrix…');
+  await expect(p.locator('#screen [data-panel=matrix]')).toBeVisible();
+  await press(p,'1','Tab','3','Enter');await draft(p,'[[,,]]');
+  await press(p,'5',',','6',',','7','Enter');await expect(output(p)).toHaveText('567');
+  await pick(p,'1 × 2 matrix');await draft(p,'[[,]]');
+});
+test('the angle template remains three fields and respects the current angle mode',async({page:p})=>{
+  await p.keyboard.type('sin(');
+  await pick(p,'Degrees, minutes, seconds');
+  await press(p,'3','0','Tab','0','Tab','0');
+  await expect(entry(p).locator('.angle-entry .math-field')).toHaveCount(3);
+  await draft(p,'sin(dms(30,0,0)');
+  await press(p,'Enter');await expect(output(p)).toHaveText('0.5');
+});

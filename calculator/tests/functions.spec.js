@@ -1,0 +1,125 @@
+import {expect,test} from '@playwright/test';
+const press=async(p,...keys)=>{for (const k of keys) await p.keyboard.press(k);};
+const enter=async(p,text,key='Enter')=>{await p.keyboard.type(text);await press(p,key);};
+const answer=async(p,text,expected='Done',key)=>{
+  const out=p.locator('.history output'),n=await out.count();
+  await enter(p,text,key);
+  await expect(out.nth(n)).toHaveText(expected);
+};
+const fails=async(p,text,expected)=>{
+  const rows=p.locator('.history'),n=await rows.count();
+  await enter(p,text);
+  await expect(p.locator('.lcd-error')).toContainText(expected);
+  await expect(rows).toHaveCount(n);
+  await press(p,'Control+Backspace');
+};
+const scratch=async(p,app)=>p.locator('.lcd-tabs [data-cmd="'+app+'"]').click();
+test.beforeEach(async({page:p})=>{
+  await p.goto('./');
+  await expect(p.locator('.home-menu')).toBeVisible();
+});
+
+test('Define and DelVar on the LCD, Variables, multiple parameters, exact answers and isolated problems',async({page:p})=>{
+  await p.locator('[data-home="7"]').click();
+  await press(p,'F4','1','1');
+  await expect(p.locator('.entry')).toHaveAttribute('aria-valuetext','Define ');
+  await answer(p,'volumesphere(r)=4/3*pi*r^3');
+  await press(p,'F6','2');
+  await expect(p.locator('.entry')).toHaveAttribute('aria-valuetext','volumesphere(');
+  await answer(p,'3)','113.0973355');
+  await answer(p,'f(x):=x^2+1/3');
+  await answer(p,'f(1/2)','7/12');
+  await expect(p.locator('.history output').last().locator('.ratio')).toHaveCount(1);
+  await answer(p,'g(a,b):=f(a)*b');
+  await answer(p,'ans+1/12','2/3');
+  await answer(p,'g(1,3)','4');
+  await answer(p,'f(1/2)','0.5833333333','Control+Enter');
+  await answer(p,'nDerivative(f(x),x=3)','6');
+  await p.reload();
+  await expect(p.locator('.history output').last()).toHaveText('6');
+  await answer(p,'g(1,3)','4');
+  await press(p,'F3','4','1','1');
+  await expect(p.locator('[data-cmd="book:sorter"]')).toHaveText('2.1');
+  await fails(p,'volumesphere(3)','Unknown function');
+  await press(p,'Control+ArrowLeft');
+  await answer(p,'volumesphere(3)','113.0973355');
+  await press(p,'F4','1','3');
+  await expect(p.locator('.entry')).toHaveAttribute('aria-valuetext','DelVar ');
+  await answer(p,'volumesphere');
+  await fails(p,'volumesphere(3)','Unknown function');
+});
+
+test('scratchpad plots and calculator definitions work in both directions including after reload',async({page:p})=>{
+  await press(p,'b');
+  await enter(p,'x^2+1');
+  await expect(p.locator('#plot')).toContainText('f1(x)');
+  await scratch(p,'calculate');
+  await answer(p,'f1(-3)','10');
+  await answer(p,'f2(x):=2*f1(x)');
+  await fails(p,'f1(x):=f2(x)','Circular');
+  await answer(p,'f2(3)','20');
+  await scratch(p,'graph');
+  await expect(p.locator('#plot')).toContainText('f2(x)');
+  await press(p,'Control+t');
+  await expect(p.locator('.linked-table thead')).toContainText('f1(x)');
+  await press(p,'ArrowRight','ArrowRight');
+  await expect(p.locator('.linked-table thead')).toContainText('f2(x)');
+  await expect(p.locator('.linked-table tbody tr').nth(3).locator('td')).toHaveText(['3','20']);
+  await press(p,'ArrowLeft');
+  await expect(p.locator('.linked-table thead')).toContainText('f1(x)');
+  await expect(p.locator('.linked-table tbody tr').nth(3).locator('td')).toHaveText(['3','10']);
+  await p.reload();
+  await expect(p.locator('.linked-table tbody tr').nth(3).locator('td')).toHaveText(['3','10']);
+  await press(p,'Control+t','Control+g','Control+Backspace');
+  await enter(p,'x+2');
+  await expect(p.locator('.graph-input')).toHaveCount(0);
+  await scratch(p,'calculate');
+  await answer(p,'f2(3)','10');
+  await answer(p,'DelVar f2');
+  await fails(p,'f2(1)','No function');
+  await scratch(p,'graph');
+  await expect(p.locator('#plot')).not.toContainText('f2(x)');
+  await expect(p.locator('#plot')).toContainText('f1(x)');
+});
+
+test('a graph, math box and spreadsheet all recalculate from a shared function after editing',async({page:p})=>{
+  await p.setViewportSize({width:375,height:667});
+  await p.locator('[data-home="7"]').click();
+  await answer(p,'f(x):=x^2+1/3');
+  await answer(p,'f1(x):=f(x)-2');
+  await press(p,'Control+i','2');
+  await expect(p.locator('#plot')).toContainText('f1(x)=f(x)−2');
+  await press(p,'Control+i','6','Control+m');
+  await enter(p,'f1(3)');
+  await expect(p.locator('#note-page output')).toHaveText('= 22/3');
+  await press(p,'Control+i','4');
+  await p.locator('[data-cell=A1]').click();
+  await enter(p,'=f1(1)');
+  await expect(p.locator('[data-cell=A1]')).toContainText('−0.666');
+  await press(p,'Control+ArrowLeft','Control+ArrowLeft','Control+ArrowLeft');
+  await answer(p,'f(x):=2*x+3');
+  await press(p,'Control+ArrowRight','Control+ArrowRight');
+  await expect(p.locator('#note-page output')).toHaveText('= 7');
+  await p.reload();
+  await expect(p.locator('#note-page output')).toHaveText('= 7');
+  await press(p,'Control+ArrowRight');
+  await expect(p.locator('[data-cell=A1]')).toHaveText('3');
+});
+
+test('scoped indices, bad inputs and assignments preserve earlier values',async({page:p})=>{
+  await press(p,'a');
+  await answer(p,'i:=7','7');
+  await answer(p,'g(t):=sumSeq(i*t,i,1,3)');
+  await answer(p,'g(i)','42');
+  await fails(p,'g(i,3)','Supply 1 value');
+  await fails(p,'g(t):=t+','Check');
+  await fails(p,'i(x):=2','Delete the stored variable');
+  await fails(p,'g:=4','Delete the function');
+  await answer(p,'g(i)','42');
+  await answer(p,'DelVar i');
+  await fails(p,'i','no value');
+  await answer(p,'1/3','1/3');
+  await answer(p,'h(x):=1/(x-1)');
+  await answer(p,'ans+1/2','5/6');
+  await fails(p,'h(1)','Cannot divide by zero');
+});

@@ -1,0 +1,94 @@
+/* A 320 × 240 catalog dialog. Help and the command list share the space
+   below the tabs, keeping the instrument keys available throughout. */
+.catalog {
+  position:absolute;inset:0;z-index:4;overflow:hidden;background:#fff;
+  color:#111;border:.32cqw solid #999;border-top:0;
+  display:flex;flex-direction:column;font:400 4.4cqw/1 var(--type);
+}
+.catalog:before {content:"";border-top:1.5cqw solid #aaa;}
+.catalog-tabs {display:flex;align-items:end;height:8.5cqw;flex:none;padding:0 1cqw;background:#aaa;}
+#display .catalog-tabs button {
+  padding:0 .8cqw;justify-content:flex-start;width:13.45cqw;gap:1.9cqw;
+  color:black;height:6.9cqw;background:#c8c8c8;border-right:.3cqw solid #8d8d8d;
+}
+#display .catalog-tabs button[aria-selected=true] {background:white;height:8.5cqw;}
+.catalog-tabs button .resource-icon {width:5.3cqw;height:5.3cqw;}
+.catalog-tabs button span {font:4.65cqw/1 var(--math);color:#164b86;}
+.catalog-list,.catalog-help {
+  position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  margin-inline:5.6cqw;border:.31cqw solid #999;scrollbar-color:#a9a9a9 #eee;scrollbar-width:thin;
+}
+.catalog-frame {display:flex;margin:3.7cqw 5.6cqw 0;border:.31cqw solid #999;flex:1;min-height:0;position:relative;}
+.catalog-frame .catalog-list {flex:1;min-width:0;margin:0;border:0;scrollbar-width:none;}
+.catalog-frame .catalog-list::-webkit-scrollbar {display:none;}
+.catalog-scroll {display:flex;flex-direction:column;width:4.25cqw;background:#eeecef;touch-action:none;}
+.catalog-frame.fit .catalog-scroll,.catalog-list:has(p)+.catalog-scroll {display:none;}
+#display .catalog-scroll button {font:2.9cqw Arial;height:3.8cqw;color:#111;flex:none;}
+.catalog-scroll > div {position:relative;flex:1;}
+.catalog-scroll i {position:absolute;left:21%;width:58%;background:#aaa;cursor:grab;}
+.compact-catalog {position:absolute;inset:25.6cqw 8cqw auto;background:white;box-shadow:0 .5cqw 0 .7cqw #0002;z-index:4;}
+.compact-catalog .catalog-list[data-tab] {display:grid;grid-template-columns:repeat(11,minmax(0,1fr));margin:0;border:none;max-height:38cqw;}
+#display .compact-catalog .catalog-list[data-tab] button {
+  border:.15cqw solid #ddd;font:4.75cqw/1 var(--math);height:7.5cqw;
+}
+#display .compact-catalog .catalog-list .resource-icon {height:5.1cqw;width:5.1cqw;display:block;}
+#display .compact-catalog .catalog-list button.highlight .resource-icon {filter:brightness(0) invert(1);}
+.compact-catalog p {font:4.3cqw/1.13 var(--type);padding:1cqw;}
+.catalog-list::-webkit-scrollbar,.catalog-help::-webkit-scrollbar {width:4.1cqw;}
+.catalog-list::-webkit-scrollbar-track,.catalog-help::-webkit-scrollbar-track {background:#eee;}
+.catalog-list::-webkit-scrollbar-thumb,.catalog-help::-webkit-scrollbar-thumb {background:#aaa;border:.7cqw solid #eee;}
+#display .catalog-list button {
+  width:100%;height:5.95cqw;justify-content:flex-start;text-align:left;white-space:nowrap;
+  line-height:1;padding:0 1.2cqw 0 .6cqw;color:#181818;gap:1.8cqw;
+}
+#display .catalog-list button.reference { color:#454545; }
+#display .catalog-list button.inner {padding-left:7cqw;}
+#display .catalog-list button > span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+#display .catalog-list button i {
+  display:grid;place-items:center;border:.3cqw solid #444;background:white;color:#111;
+  width:3.65cqw;height:3.65cqw;font:4cqw/3cqw Arial;flex:none;
+}
+#display .catalog-list button em {margin-left:auto;display:grid;place-items:center;color:#506477;flex:none;}
+.catalog-list .resource-icon {width:4.8cqw;height:4.8cqw;}
+#display .catalog-list button.highlight {background:#2277c8;color:#fff;}
+#display .catalog:not([data-focus="0"]) .catalog-list button.highlight {background:#bebbbc;color:#111;}
+.catalog-list[data-tab="3"],.catalog-list[data-tab="4"] {
+  display:grid;grid-template-columns:repeat(10,minmax(0,1fr));align-content:start;
+}
+#display .catalog-list[data-tab="3"] button {
+  height:7.2cqw;font:5.1cqw/1 var(--math);justify-content:center;text-align:center;padding:0;
+}
+.catalog-list[data-tab="4"] {grid-template-columns:repeat(4,minmax(0,1fr));}
+#display .catalog-list[data-tab="4"] button {
+  height:12.8cqw;font:4.3cqw/1 var(--math);justify-content:center;text-align:center;padding:0;
+}
+.catalog-list[data-tab="4"] .resource-icon {width:7.5cqw;height:7.5cqw;image-rendering:pixelated;}
+#display .catalog-list[data-tab="4"] button .ratio {display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.9em;}
+.catalog-list .ratio > span:first-child {border-bottom:.3cqw solid;}
+.catalog-list p {padding:3cqw;line-height:1.2;}
+.catalog-buttons {
+  height:9.5cqw;display:flex;flex:none;align-items:center;justify-content:space-between;
+  margin-inline:5.6cqw 7cqw;color:#101010;
+}
+#display .catalog-buttons button {font:4.25cqw/1 var(--type);gap:.85cqw;}
+#display .catalog-buttons button:first-child {border:.32cqw solid #111;width:6.25cqw;height:6.25cqw;}
+.catalog-buttons button:first-child span {
+  width:0;height:0;border:1.7cqw solid transparent;border-top:none;border-bottom:1.55cqw solid #0979cd;
+  position:relative;top:.5cqw;
+}
+.catalog-buttons button:first-child span:before {
+  content:"";position:absolute;width:3.25cqw;height:.85cqw;left:-1.65cqw;top:-1.8cqw;background:#0979cd;
+}
+.catalog.expanded .catalog-buttons button:first-child span {transform:rotate(180deg);top:-.5cqw;}
+.catalog-buttons .resource-icon {width:3cqw;height:3cqw;}
+.catalog-buttons i {
+  border:.3cqw solid;display:grid;place-items:center;font:4cqw/3cqw Arial;
+  height:4.45cqw;width:4.45cqw;overflow:hidden;
+}
+#display .catalog[data-focus="1"] [data-cmd="catalog:help"],
+#display .catalog[data-focus="2"] [data-cmd="catalog:wizard"] {
+  outline:.63cqw solid #1279c9;outline-offset:.47cqw;
+}
+.catalog-help {flex:none;height:7.5cqw;white-space:pre-wrap;overflow-wrap:anywhere;padding:.45cqw .8cqw;
+  font:4.25cqw/5.9cqw var(--type);margin-bottom:.75cqw;}
+.catalog.expanded .catalog-help {height:24.7cqw;}

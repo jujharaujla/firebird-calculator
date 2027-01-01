@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test';
+import {existsSync} from 'node:fs';
+
+test('the desktop index starts offline, saves work and requires no server',async({page})=>{
+  test.setTimeout(90000);
+  const requests=[], errors=[];
+  page.on('request',r=>{if (/^https?:/.test(r.url())) requests.push(r.url());});
+  page.on('requestfailed',r=>errors.push(r.failure()?.errorText));
+  page.on('pageerror',e=>errors.push(e.message));
+  const archived=new URL('../.build/Firebird Calculator/index.html',import.meta.url);
+  await page.goto((existsSync(archived)?archived:new URL('../web/index.html',import.meta.url)).href);
+  await expect(page.locator('.home-menu')).toBeVisible();
+  await page.keyboard.type('1/2+1/3');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('output')).toHaveText('5/6');
+  await page.reload();
+  await expect(page.locator('output')).toHaveText('5/6');
+  await page.locator('#profile').click();
+  await page.locator('[data-action=create]').click();
+  await page.locator('[name=profile]').fill('Offline');
+  await page.locator('[name=passphrase]').fill('local file test');
+  await page.locator('[name=confirmation]').fill('local file test');
+  await page.locator('[name=agree]').check();
+  await page.locator('[name=remember]').check();
+  await page.locator('dialog [type=submit]').click();
+  await expect(page.locator('dialog')).not.toBeVisible();
+  await expect(page.locator('#profile')).toHaveText('Offline');
+  await page.reload();
+  await expect(page.locator('#profile')).toHaveText('Offline');
+  await expect(page.locator('body')).toHaveClass(/ready/);
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,144 @@
+import {test,expect} from '@playwright/test';
+const press=async(p,...keys)=>{for(const key of keys)await p.keyboard.press(key);};
+const home=(p,i)=>p.locator('[data-home="'+i+'"]');
+const ok=p=>p.locator('#dialog [type=submit]').click();
+const field=(p,name)=>p.locator('#dialog [name="'+name+'"]');
+const command=async(p,expr,value)=>{
+  await p.keyboard.type(expr);
+  await press(p,'Enter');
+  await expect(p.locator('output').last()).toHaveText(value);
+};
+const cell=(p,id)=>p.locator('[data-cell="'+id+'"]');
+async function column(p,col,name,values) {
+  await p.locator('[data-cmd="stat:column:'+col+'"]').click();
+  await field(p,'list').fill(name);
+  await ok(p);
+  const key='ABC'[col];
+  await cell(p,key+'1').click();
+  for (const value of values) {await p.keyboard.type(String(value));await press(p,'Enter');}
+  await expect(cell(p,key+values.length)).toHaveText(String(values.at(-1)));
+}
+test.beforeEach(async({page:p})=>{
+  await p.goto('./');
+  await expect(p.locator('.home-menu')).toBeVisible();
+});
+
+test('Catalog wizard, stat.results and saved equation follow the handheld linear regression example',async({page:p})=>{
+  await press(p,'a','F5','l','ArrowDown','ArrowDown');
+  await expect(p.locator('.catalog-list .highlight')).toHaveAttribute('aria-label','LinRegMx');
+  await press(p,'Tab','Tab','Enter','Tab','Enter');
+  await expect(p.locator('#screen [data-panel=regression]')).toBeVisible();
+  await expect(field(p,'x')).toBeFocused();
+  await p.keyboard.type('{1,2,3,4,5}');
+  await press(p,'Tab');
+  await p.keyboard.type('{5,8,11,14,17}');
+  await press(p,'Tab');
+  await expect(field(p,'save')).toHaveValue('f1');
+  await expect(field(p,'save')).toBeFocused();
+  await press(p,'Enter');
+  await expect(p.locator('.entry')).toHaveAttribute('aria-valuetext','LinRegMx {1,2,3,4,5},{5,8,11,14,17},1: CopyVar stat.RegEqn,f1: stat.results');
+  await press(p,'Enter');
+  const matrix=p.locator('.regression-matrix');
+  await expect(matrix).toContainText('"m"3"b"2"r²"1"r"1');
+  await matrix.locator('[data-cmd$=":m"]').click();
+  await expect(p.locator('.entry')).toHaveAttribute('aria-valuetext','3');
+  await press(p,'Control+Backspace');
+  await matrix.locator('[data-cmd$=":Resid"]').click();
+  await expect(p.locator('[data-panel=residuals] button')).toHaveCount(5);
+  await press(p,'Escape');
+  await command(p,'f1(6)','20');
+  await command(p,'stat.m+stat.b','5');
+  await p.reload();
+  await expect(matrix).toBeAttached();
+  await command(p,'stat.resid[1]','0');
+  await press(p,'F1','b');
+  await expect(p.locator('#plot text[data-cmd="plot:edit:0"]')).toContainText('3×x+2');
+  await press(p,'Control+g');
+  await expect(p.locator('.entry')).toHaveAttribute('aria-valuetext','3*x+2');
+});
+
+test('named columns, regression results, calculator and graph pages in the same problem',async({page:p})=>{
+  await home(p,10).click();
+  await column(p,0,'year',[1,2,3]);
+  await column(p,1,'cost',[9,7,5]);
+  await press(p,'F4','6','2');
+  await expect(field(p,'x')).toHaveValue('year');
+  await expect(field(p,'y')).toHaveValue('cost');
+  await p.locator('select[data-partner=reg-save]').click();
+  await expect(p.locator('#screen .device-picker')).toBeVisible();
+  await press(p,'ArrowDown','Enter');
+  await expect(field(p,'save')).toHaveValue('f2');
+  await ok(p);
+  await expect(p.locator('#dialog .regression-matrix')).toContainText('"a"11"b"−2');
+  await press(p,'Escape','Control+i','1');
+  await command(p,'f2(5)','1');
+  await press(p,'Control+i','2');
+  await expect(p.locator('#plot path[stroke="#c31727"]')).toBeVisible();
+  await p.reload();
+  await expect(p.locator('#plot path[stroke="#c31727"]')).toBeVisible();
+  await press(p,'F3','4','1','1');
+  await p.keyboard.type('stat.a');await press(p,'Enter');
+  await expect(p.locator('.lcd-error')).toContainText('this problem');
+});
+
+test('Data & Statistics links spreadsheet changes to scatter, residuals, fit and previews',async({page:p})=>{
+  await home(p,10).click();
+  await column(p,0,'time',[1,2,3,4]);
+  await column(p,1,'speed',[2,4,6,8]);
+  await press(p,'Control+i','5');
+  const chart=p.locator('#stats-chart');
+  await p.locator('.horizontal-axis').click();
+  await press(p,'1');
+  await expect(chart.locator('[data-plot=dot]')).toBeVisible();
+  await p.locator('.vertical-axis').click();
+  await press(p,'2');
+  await expect(chart.locator('[data-plot=scatter] [data-mark]')).toHaveCount(4);
+  await press(p,'F4','4','1','1');
+  await expect(chart).toContainText('y = 2·x + 0');
+  await press(p,'Control+ArrowLeft');
+  await cell(p,'B4').click();
+  await press(p,'9','Enter','Control+ArrowRight');
+  await expect(chart).toContainText('y = 2.3·x − 0.5');
+  await press(p,'F4','4','3');
+  await expect(p.locator('.vertical-axis')).toHaveText('Residual');
+  await expect(chart.locator('[data-mark="3"]')).toHaveAttribute('aria-label','(4, 0.3)');
+  await press(p,'ArrowRight');
+  await expect(chart).toContainText('(1, 0.2)');
+  await press(p,'Escape','F4','4','3','Control+ArrowUp');
+  await expect(p.locator('.thumbnail [data-fit=linear]')).toBeVisible();
+  await press(p,'Enter');
+  await expect(chart.locator('[data-fit=linear]')).toBeVisible();
+  await p.reload();
+  await expect(chart).toContainText('y = 2.3·x − 0.5');
+  await press(p,'F4','2','3','F4','1','2');
+  await expect(chart.locator('[data-plot=box]')).toBeVisible();
+  await expect(chart.locator('[data-mark="2"]')).toHaveAttribute('aria-label','Median = 2.5');
+});
+
+test('manual lists, histogram bins and point labels remain inside the phone LCD',async({page:p})=>{
+  await p.setViewportSize({width:320,height:568});
+  await home(p,11).click();
+  await p.keyboard.type('1,2,2,3,4,5,5,6');
+  await expect(p.locator('#tool-results')).toContainText('Mean3.5');
+  await press(p,'Enter','F4','1','3','F4','2','4');
+  await field(p,'bins').fill('3');
+  await ok(p);
+  const chart=p.locator('#stats-chart');
+  await expect(chart.locator('[data-plot=histogram] [data-mark]')).toHaveCount(3);
+  await chart.locator('[data-mark="2"]').click();
+  await expect(chart).toContainText('n = 3');
+  await press(p,'Escape','F4','4','4');
+  await expect(chart).toContainText('x̄ = 3.5');
+  await p.locator('.vertical-axis').click();
+  await field(p,'values').fill('2,3');
+  await ok(p);
+  await expect(p.locator('.form-error')).toContainText('equal length');
+  await field(p,'values').fill('8,6,4,3,3,1,5,2');
+  await ok(p);
+  await expect(chart.locator('[data-plot=scatter]')).toBeVisible();
+  await press(p,'F4','1','5');
+  await expect(chart.locator('[data-plot=line]')).toBeVisible();
+  await press(p,'F4','3','3');
+  await ok(p);
+  await expect(chart.locator('svg')).toHaveCount(0);
+});

@@ -1,0 +1,12 @@
+# Keep readers focused on the project code and preserve upstream file bytes.
+calculator/source/core/** linguist-vendored -text -whitespace
+calculator/source/qml/** linguist-vendored -text -whitespace
+calculator/source/resources/** linguist-vendored -text -whitespace
+calculator/web/runtime/** linguist-generated -text -whitespace
+calculator/web/licenses/** -text -whitespace
+calculator/web/assets/** -text
+calculator/LICENSE -text
+calculator-release.json linguist-generated
+*.zip binary
+*.wasm binary
+*.bin binary

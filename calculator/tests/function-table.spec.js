@@ -1,0 +1,118 @@
+import {test,expect} from '@playwright/test';
+
+const press=async(p,...keys)=>{for(const key of keys) await p.keyboard.press(key);};
+const tap=async(p,...keys)=>{for(const k of keys) await p.locator('[data-key="'+k+'"]').click();};
+const enter=async(p,q)=>{await p.keyboard.type(q);await press(p,'Enter');};
+const ctl=(p,key)=>p.locator('[data-cmd="values:'+key+'"]');
+const col=(p,i)=>p.locator('#values tbody tr').nth(i).locator('td');
+const field=(p,k)=>p.locator('#dialog [name="'+k+'"]');
+const ok=async p=>p.locator('#dialog [type=submit]').click();
+const open=async(p,q='2*x-3')=>{
+  await p.goto('./');
+  await p.locator('.home-menu').waitFor();
+  await press(p,'b');
+  await enter(p,q);
+  await expect(p.locator('#plot text[data-cmd]').first()).toBeVisible();
+  await press(p,'Control+t');
+  await expect(p.locator('.function-table.focused')).toBeVisible();
+};
+const settings=async p=>{
+  await press(p,'F4','2','5');
+  await expect(p.locator('#screen [data-panel=table-settings]')).toBeVisible();
+};
+test('split screen keeps axis limits, moves between cells, scrolls, reopens and changes focus',async({page:p})=>{
+  await p.setViewportSize({width:320,height:568});
+  await open(p,'x');
+  await expect(col(p,0)).toHaveText(['0','0']);
+  await expect(col(p,4)).toHaveText(['4','4']);
+  await expect(ctl(p,'cell:0:0')).toHaveAttribute('aria-selected','true');
+  const getHeight=()=>p.locator('#plot text').first().evaluate(el=>el.getBoundingClientRect().height);
+  const h=await getHeight();
+  const range=()=>p.locator('#plot text').allTextContents();
+  const before=await range();
+  await tap(p,'ArrowRight','ArrowDown');
+  await expect(ctl(p,'cell:1:1')).toHaveAttribute('aria-selected','true');
+  await expect(p.locator('.value-footer button').first()).toHaveText('1');
+  await press(p,'ArrowDown','ArrowDown','ArrowDown','ArrowDown');
+  await expect(col(p,4)).toHaveText(['5','5']);
+  await ctl(p,'more').click();
+  await expect(col(p,4)).toHaveText(['10','10']);
+  await p.reload();
+  await expect(col(p,4)).toHaveText(['10','10']);
+  await tap(p,'Control','Tab','menu');
+  await expect(p.locator('[data-menu=menu]')).toContainText('Analyze Graph');
+  await press(p,'Escape','Control+Tab','F4','2','1');
+  await expect(p.locator('.linked-table')).toHaveCount(0);
+  await expect(p.locator('#plot text').first()).toBeVisible();
+  expect(Math.abs(h-await getHeight())).toBeLessThan(1);
+  expect((await range()).slice(-3)).toEqual(before.slice(-3));
+});
+
+test('Table Settings accepts numeric expressions, changes step and rejects zero without losing data',async({page:p})=>{
+  await open(p,'1/x');
+  await settings(p);
+  await field(p,'start').fill('-3/10');
+  await field(p,'step').fill('0');
+  await ok(p);
+  await expect(p.locator('.form-error')).toContainText('nonzero');
+  await field(p,'step').fill('1/10');
+  await ok(p);
+  await expect(col(p,2)).toHaveText(['−0.1','−10']);
+  await expect(col(p,3)).toHaveText(['0','undef']);
+  await expect(col(p,4)).toHaveText(['0.1','10']);
+  await p.reload();
+  await expect(col(p,3)).toHaveText(['0','undef']);
+  await settings(p);
+  await expect(field(p,'start')).toHaveValue('-0.3');
+  await expect(field(p,'step')).toHaveValue('0.1');
+});
+
+test('independent and dependent Ask show only requested values and keep manual coordinates',async({page:p})=>{
+  await open(p);
+  await tap(p,'menu','2','5');
+  await field(p,'independent').selectOption('1');
+  await ok(p);
+  await expect(col(p,0)).toHaveText(['','']);
+  await enter(p,'4');
+  await expect(col(p,0)).toHaveText(['4','5']);
+  await tap(p,'neg','2','Enter');
+  await expect(col(p,1)).toHaveText(['−2','−7']);
+  await ctl(p,'cell:2:0').click();
+  await field(p,'x').fill('1/2');
+  await ok(p);
+  await expect(col(p,2)).toHaveText(['0.5','−2']);
+  await settings(p);
+  await field(p,'dependent').selectOption('1');
+  await ok(p);
+  await expect(col(p,0)).toHaveText(['4','']);
+  await press(p,'ArrowRight','Enter');
+  await expect(col(p,0)).toHaveText(['4','5']);
+  await expect(col(p,1)).toHaveText(['−2','']);
+  await ctl(p,'cell:1:1').click();
+  await expect(col(p,1)).toHaveText(['−2','−7']);
+  await p.reload();
+  await expect(col(p,1)).toHaveText(['−2','']);
+  await press(p,'F4','1','4');
+  await ok(p);
+  await expect(col(p,1)).toHaveText(['','']);
+});
+
+test('edit expression from the table, reject cycles and hide and restore a function without deleting its graph',async({page:p})=>{
+  await open(p);
+  await press(p,'F4','2','4');
+  await field(p,'expression').fill('f1(x)+3');await ok(p);
+  await expect(p.locator('.form-error')).toContainText('Circular');
+  await field(p,'expression').fill('x^2+1');await ok(p);
+  await expect(col(p,3)).toHaveText(['3','10']);
+  await expect(p.locator('#plot')).toContainText('f1(x)=x²+1');
+  await press(p,'F4','2','2');
+  await expect(p.locator('#values thead')).toContainText('Choose');
+  await expect(col(p,3)).toHaveText(['3','']);
+  await press(p,'F4','2','3');
+  await expect(field(p,'function')).toHaveValue('0');
+  await ok(p);
+  await expect(col(p,3)).toHaveText(['3','10']);
+  await p.locator('.lcd-tabs [data-cmd=calculate]').click();
+  await enter(p,'f1(5)');
+  await expect(p.locator('.history output').last()).toHaveText('26');
+});

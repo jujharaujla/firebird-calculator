@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Open Firebird Calculator, present a lesson in Studio or use a separate keypad. Your work stays in this browser.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Firebird · Calculator</title>
+  <link rel="icon" href="./firebird.svg">
+  <link rel="apple-touch-icon" href="./handheld/assets/app-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./workspace.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="#calculator" aria-label="Firebird Calculator"><img src="./firebird.svg" width="25" height="25" alt=""><strong>Firebird</strong></a>
+    <nav class="links" aria-label="Apps" hidden>
+      <a href="#calculator">Calculator</a><a href="#studio">Studio</a>
+    </nav>
+    <div class="scale-tools" hidden role="group" aria-label="Calculator size">
+      <button type="button" data-size="smaller" title="Make calculator smaller" aria-label="Make calculator smaller">−</button>
+      <input type="range" min="60" max="180" step="5" value="100" aria-label="Calculator size in percent">
+      <button type="button" class="fit" data-size="fit" title="Fit calculator to window" aria-label="Fit calculator to window">100%</button>
+      <button type="button" data-size="larger" title="Make calculator larger" aria-label="Make calculator larger">+</button>
+    </div>
+    <div class="session"><span class="lamp"></span><span id="network">Local</span></div>
+    <a class="status-link" href="./status.html" target="_blank" rel="noopener">Progress <span>↗</span></a>
+  </header>
+  <noscript>JavaScript is required. <a href="./handheld/">Open Firebird directly</a></noscript>
+  <main id="workspace" hidden>
+    <section id="desk" aria-label="Studio" hidden>
+      <div class="toolset">
+        <button data-tool="documents">Documents</button><button data-special="new">New</button>
+        <button data-tool="save">Save</button><button data-tool="settings">Settings</button>
+      </div>
+      <div class="toolset">
+        <button data-tool="mac-display">Mac files</button>
+        <button id="controller-tool" title="Control the calculator on a second keypad">Keypad</button>
+        <button id="pin">Pin screen</button><button id="present">Present</button>
+      </div>
+    </section>
+    <div id="session-wrap">
+      <section id="viewport" aria-label="Calculator window">
+        <div id="waiting" role="status">Opening Firebird…</div>
+      </section>
+      <aside id="album" aria-label="Screen captures" hidden>
+        <header><h2>Screens</h2><span id="count">0 / 8</span>
+          <button id="load-screen" title="Load a local 4:3 LCD capture to compare">Load PNG</button>
+          <input type="file" hidden id="screen-file" accept="image/png" aria-label="Reference screen">
+        </header>
+        <p id="hint">Pin this screen or load a 4:3 PNG to compare two LCDs. Screens stay in this tab until you reload.</p>
+        <div id="photos"></div>
+        <div class="album-foot"><button id="compare" disabled>Compare</button><button id="empty" disabled>Clear</button></div>
+      </aside>
+      <section id="controls" aria-label="Controller" hidden>
+        <nav aria-label="Target" id="targets">
+          <a href="#controller">Browser</a><a href="#usb">Handheld USB</a>
+        </nav>
+        <div id="pad" hidden>
+          <header class="pad-status"><span class="lamp"></span><b id="pair-state">Waiting for calculator</b>
+            <button id="detach" title="Open keypad in another window">Pop out ↗</button>
+          </header>
+          <div id="keys" role="group" aria-label="Keypad"></div>
+          <form id="expression" autocomplete="off">
+            <input id="formula" aria-label="Send expression" maxlength="180" spellcheck="false" placeholder="1/2+1/3" autocapitalize="off">
+            <button type="submit">Insert</button><button id="evaluate" type="submit">Enter</button>
+          </form>
+          <div id="history"><div role="status" id="key-tape">No keys yet</div><button id="clear-tape">Clear</button></div>
+        </div>
+        <div id="physical" hidden>
+          <h2>Handheld USB <span>Experimental</span></h2>
+          <p id="usb-how">Plug your calculator into this computer using a USB data cable. Close any other app using it, then choose the handheld in the browser.</p>
+          <div id="usb-status" role="status">Checking browser support…</div>
+          <div class="usb-actions"><button id="connect">Choose device</button><button id="disconnect" hidden>Disconnect</button></div>
+          <p id="usb-note">The picker checks the connection. Extra controls are experimental and require a CX II running its normal OS.</p>
+          <section id="device-panel" aria-label="CX II tools" hidden>
+            <div id="usb-consent">
+              <p>Start a new USB session to read OS and storage details. This restarts the USB connection. Save your work first.</p>
+              <button id="usb-start">Start CX II session</button>
+            </div>
+            <section id="usb-live" hidden>
+              <div id="device-details"></div>
+              <div class="usb-actions"><button id="usb-screen">Capture LCD</button><button id="usb-save" disabled>Save PNG</button></div>
+              <div id="usb-picture" hidden>
+                <canvas id="real-screen" width="320" height="240" role="img" aria-label="Last LCD capture from physical calculator"></canvas>
+                <p id="usb-time"></p>
+                <button id="usb-pin">Pin to Studio</button>
+              </div>
+              <label class="usb-toggle"><input type="checkbox" id="enable-keys"> Allow manual keys on this handheld</label>
+              <p id="usb-caution">Each tap presses a key on the real device. Check the handheld before pressing Enter. There is no automatic playback.</p>
+              <div id="manual" hidden>
+                <label class="usb-toggle"><input type="checkbox" id="refresh-screen"> Refresh LCD after each tap</label>
+                <div id="real-pad" role="group" aria-label="Physical calculator keys"></div>
+                <details id="more-real-keys">
+                  <summary>Letters and more math keys</summary>
+                  <div id="real-extra" role="group" aria-label="More physical calculator keys"></div>
+                </details>
+              </div>
+            </section>
+          </section>
+          <p id="usb-handoff">For file transfers, disconnect here and use TI’s app.</p>
+          <a href="https://nspireconnect.ti.com/nsc/" target="_blank" rel="noopener">Open CX II Connect ↗</a>
+        </div>
+      </section>
+    </div>
+    <div id="feedback" role="status" hidden></div>
+  </main>
+
+  <footer>
+    <span>Independent project · Runs locally</span>
+    <nav aria-label="About">
+      <a href="./about.html" target="_blank" rel="noopener">About &amp; terms</a>
+      <a href="https://github.com/jujharaujla/firebird-calculator" target="_blank" rel="noopener">Source ↗</a>
+    </nav>
+  </footer>
+</body>
+</html>

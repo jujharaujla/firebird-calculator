@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101214">
+  <title>What works today · Firebird</title>
+  <link rel="icon" href="./firebird.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./info.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="./"><img src="./firebird.svg" alt="" width="24" height="24">Firebird</a>
+    <a href="./">← Calculator</a>
+    <a class="session" href="./about.html">About &amp; terms</a>
+  </header>
+  <main>
+    <header>
+      <span class="tag">Firebird · Calculator and Studio</span>
+      <h1>What works today</h1>
+      <p>Firebird opens directly to Calculator. Switch to Studio for the larger display, local screen captures and optional keypad. The minus and plus buttons resize each view. Click the percentage to fit it to the window again. The built-in experience is a simulation. A complete one-to-one match with the CX II still needs work and testing on real hardware.</p>
+    </header>
+    <section>
+      <h2><mark>Working</mark> Calculator and Studio</h2>
+      <p>Open <a href="./#calculator">Calculator</a>. At Home, press <kbd>A</kbd>, enter <code>1/2+1/3</code> and press Enter. Open <a href="./#studio">Studio</a> to continue on a larger screen. Choose <b>Keypad</b> in Studio to try the browser controller.</p>
+      <p>Two optional puzzles are in the calculator’s Help menu. Beam Grove uses mirrors. Number Hop asks you to find a path to the target sum. Press Esc to return to the draft.</p>
+      <p>The two games share their C code across the browser calculator and <a href="./firebird-samples.zip" download>optional Ndless builds</a>. A second ARM emulator ran the packaged applications with simulated buttons, timer and LCD calls. All 22 test frames matched the browser game pixels. The tests do not cover real hardware or OS integration.</p>
+    </section>
+    <section>
+      <h2><mark>Working</mark> Browser calculator</h2>
+      <p><a href="./#calculator">Start the calculator</a> as Guest, or open a passphrase-protected local profile. Documents, unfinished entries and preferences stay in this browser.</p>
+      <p>Scratchpad has nine Calculate menu groups and 22 editable math templates. Try linear systems, matrix arithmetic, the Finance Solver, probability distributions or a piecewise graph. Use <kbd>Ctrl</kbd> + <kbd>=</kbd> to enter comparisons.</p>
+      <h3>Checks you can repeat</h3>
+      <ul>
+        <li>On Home, choose Documents, press <kbd>5</kbd>, close Settings and press Enter. The highlighted item opens.</li>
+        <li>Press <kbd>A</kbd> on Home. Type <code>1/2+1/3</code> and press Enter. Auto displays a stacked 5/6. Use <kbd>Ctrl</kbd> + <kbd>Enter</kbd> for a decimal.</li>
+        <li>Press <kbd>B</kbd> on Home and graph <code>x^2</code>. Use <b>Menu → 5 → 1</b> to trace. Type <code>1/2</code> and press Enter to go to (0.5, 0.25). <kbd>Ctrl</kbd> + <kbd>T</kbd> shows the linked table.</li>
+        <li><b>Home → New</b> opens the application picker. Name a document with <kbd>Ctrl</kbd> + <kbd>S</kbd>, add a problem or page with <b>doc → 4</b>, and open the page sorter with <kbd>Ctrl</kbd> + <kbd>↑</kbd>.</li>
+      </ul>
+      <p>If a second tab owns the saved workspace, use the red warning bar. Export first. Close the other calculator tab, then choose <b>Save options → Save to Guest</b>. To bring an older JSON backup into this browser, choose <b>Settings → Storage → Import as copies</b>.</p>
+    </section>
+    <section>
+      <h2><mark>Working</mark> Studio and browser keypad</h2>
+      <p>Switch views without restarting the calculator. <a href="./#studio">Studio</a> has a large-screen layout, documents, local captures and a two-screen comparison. <a href="./#controller">Controller</a> sends keys to the built-in calculator. Pop out the keypad or pair from Help in the standalone app.</p>
+      <p>To compare a real LCD with the built-in view, use <b>Load PNG</b> with a 4:3 screen capture or pin a USB capture, then pin the corresponding Firebird screen. Choose two thumbnails by their labels. <b>Compare</b> has side-by-side views, a movable divider and a pixel difference map at 320 × 240. Scaling, color conversion and font smoothing affect the count.</p>
+      <p>Studio is an independent workspace. TI’s Teacher Software, classroom network, assessment manager and licensed-CAS features are outside this release. For the licensed product, see <a href="https://education.ti.com/en/products/computer-software/ti-nspire-cx-premium-teacher-software">TI’s Teacher Software</a> and its <a href="https://education.ti.com/en/product-resources/eula/nspire-sw">license</a>.</p>
+    </section>
+    <section>
+      <h2>Use it offline</h2>
+      <p><a href="https://jujharaujla.github.io/firebird-calculator/firebird-workspace.zip" download>Download Calculator and Studio</a> for a computer with Node.js 20 or newer. Extract the entire folder, run <code>node start.mjs</code> and open the local address printed in the terminal. No npm install is needed.</p>
+      <p>For the calculator alone, <a href="./handheld/firebird-offline.zip" download>download the standalone version</a> and open the extracted index.html. The hosted site and these offline versions use separate saves. Transfer work through <b>Export workspace</b> and <b>Import as copies</b>.</p>
+    </section>
+    <section>
+      <h2><mark class="open">Partial</mark> Handheld fidelity</h2>
+      <p>The engine covers numeric arithmetic, bounded exact fractions, functions, statistics, graphing, geometry, spreadsheets, math boxes and selected program commands. Remaining differences include symbolic algebra, parts of the Catalog and menus, math editing, program compatibility, physical sensors and per-model behavior.</p>
+      <p>The browser renders its own menus on the calculator LCD. Compare against the <a href="https://education.ti.com/-/media/TI-Nspire_CXII-HH_Guidebook_EN.pdf">CX II guidebook</a>. A screenshot comparison and automated test do not certify device parity. Please check critical answers independently.</p>
+    </section>
+    <section>
+      <h2><mark>Working</mark> Boot preferences</h2>
+      <p><b>Calculator → Model → Boot options</b> lets you choose a default or ask at sign-in. Standard and Ndless choose between separately saved setups. Ndless is a label for a setup that already runs it. Firebird cannot install it. The built-in calculator and both games start without any OS download.</p>
+      <p>The offline catalog lists 43 model and version pairs. It can check local files against archived fingerprints and filter the <a href="https://ndless.me/">Ndless release list</a>. References come from <a href="https://tiplanet.org/forum/archives_list.php?cat=OS+Nspire">TI-Planet</a>. The catalog contains no ROM or OS data. Check your software license before using files in an emulator.</p>
+    </section>
+    <section>
+      <h2><mark class="wait">Hardware needed</mark> USB and genuine boot</h2>
+      <p><a href="./#usb">Handheld USB</a> has a connection check and experimental CX II tools. Open a session to read device details, capture the physical LCD, save it as PNG or pin it to Studio. A separate switch enables individual physical keys. These controls require a compatible browser, a USB data cable and the calculator’s normal operating system.</p>
+      <p>Verified against <a href="https://github.com/MattFor/nspire-driver/tree/master/crates/nspire-sim">nspire-sim</a> profiles for CX II, CX II CAS, CX II-T and CX II-T CAS. Tests check the USB session, all 76,800 pixels in a color test screen, key delivery and refusal of overlapping key requests. A simulated device cannot establish real hardware compatibility. Disconnect before opening <a href="https://nspireconnect.ti.com/nsc/">TI’s CX II Connect</a> for transfers.</p>
+      <p>Firebird’s ARM boot path has automated tests using test programs. A genuine TI-OS boot on the target CX II remains unverified. It requires a matching Boot1 image and prepared flash you have permission to use. An OS update alone cannot supply the missing boot image. See <a href="https://github.com/nspire-emus/firebird/wiki/First-Time-Setup">Firebird’s setup guide</a>.</p>
+      <p>For bug reports, include the browser, calculator mode, shortest sequence of keys, expected result and actual result. Remove identifying data. Do not attach installation files, ROMs, flash, private backups or licensed artwork.</p>
+    </section>
+  </main>
+  <footer>
+    <a href="./">Open Calculator</a>
+    <a href="https://github.com/jujharaujla/firebird-calculator">Source on GitHub ↗</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "name": "firebird-calculator",
+  "version": "4.0.3",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "npm run build && node server.mjs --dist",
+    "build": "node scripts/build.mjs",
+    "portable": "node scripts/portable.mjs",
+    "rebuild": "./build-wasm.sh && npm run release",
+    "check:mac": "node scripts/check-mac.mjs",
+    "check:update": "node scripts/check-update.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "playwright test",
+    "verify": "npm run release && npm test && npm run test:e2e",
+    "dev": "node server.mjs",
+    "release": "npm run portable && node scripts/build.mjs --archive"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/source-sans-3": "5.3.2",
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2"
+  }
+}

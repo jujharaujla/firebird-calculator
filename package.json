@@ -1,0 +1,30 @@
+{
+  "name": "firebird-workspace",
+  "version": "4.0.3",
+  "description": "Two views of one local-first graphing calculator with an optional browser keypad.",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "start:release": "node scripts/serve.mjs --dist",
+    "build": "node scripts/build.mjs",
+    "kit": "node scripts/build.mjs --archive && python3 scripts/kit.py",
+    "test:calculator": "node --test --test-concurrency=1 calculator/tests/*.test.js",
+    "test:calculator:e2e": "cd calculator && playwright test --workers=1",
+    "check:calculator": "node scripts/check-calculator.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:sim": "cargo build --locked --manifest-path tests/handheld-sim/Cargo.toml && node --test tests/handheld-sim/check.mjs",
+    "test:swarm": "playwright test --config=swarm.config.js --workers=1",
+    "test:e2e": "playwright test --workers=1",
+    "verify": "npm run build && npm test && npm run test:calculator && npm run test:e2e",
+    "verify:all": "npm run kit && npm test && npm run test:calculator && npm run test:e2e && npm run test:calculator:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2"
+  }
+}
