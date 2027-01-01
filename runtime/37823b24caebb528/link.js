@@ -37,7 +37,8 @@ export function openLink({remote,change,feedback,capture,detach,openStudio}) {
   }
   async function send(data) {
     const response=await transmit(data);
-    if (response && !response.ok) feedback(response.message);
+    if (response && !response.ok) feedback(response.message,state?.dialog?'dialog':'input');
+    else if (response?.ok && ['key','insert','evaluate'].includes(data.type)) feedback('','input');
     return response?.ok===true;
   }
   function accept(port1) {

@@ -34,11 +34,16 @@ sizing.addEventListener('click',e=>{
   if (e.detail) {e.target.blur();link.focus();}
 });
 slider.addEventListener('input',()=>resize(Number(slider.value)));
-function feedback(message) {
+// A successful key or a closed prompt should dismiss its own warning,
+// without erasing a newer capture, file or connection notice.
+let feedbackKind='';
+function feedback(message,kind='notice') {
+  if(!message && kind!==feedbackKind)return;
+  feedbackKind=message?kind:'';
   clearTimeout(timer);
   $('feedback').textContent=message;
   $('feedback').hidden=!message;
-  if(message) timer=setTimeout(()=>{$('feedback').hidden=true;},5500);
+  if(message) timer=setTimeout(()=>feedback('',kind),5500);
 }
 function syncView() {
   if (!link.state || remote || page==='usb') return;
@@ -52,6 +57,8 @@ function change(state) {
   $('pair-state').textContent=!state?'Disconnected':!state.on?'Calculator off':state.personal?'Personal firmware':
     state.dialog?'Finish the LCD dialog':'Connected';
   $('pad').dataset.state=ready?'ready':'wait';
+  if(!ready)keyboard.clear();
+  if(!state?.dialog)feedback('','dialog');
   $('detach').disabled=!state || state.personal;
   if (state?.view==='desk' && typeof state.size==='number') sizeUI(state.size);
   if (!state) view=undefined;
@@ -65,7 +72,7 @@ const link=openLink({remote,feedback,change,capture:album.capture,detach:$('deta
     route();
   }
 }});
-const keyboard=keypad({send,feedback});
+const keyboard=keypad({send,feedback,dialogOpen:()=>!!link.state?.dialog});
 const usb=usbController(navigator.usb,(image)=>{
   if (album.capture(image,'Handheld')) feedback('Handheld screen pinned. Open Studio to compare it.');
 });
@@ -79,14 +86,17 @@ function route() {
   if (page===next) {focusPending=true;focusCalculator();return;}
   if (page==='usb') usb.release();
   if (next==='usb') link.disconnect();
-  if (page==='controller'||page==='remote') keyboard.reset();
+  if (page==='controller'||page==='remote') {
+    keyboard.reset();
+    feedback('','input');
+    feedback('','dialog');
+  }
   page=next;
   presenting=false;
   document.body.classList.remove('presenting');
   $('present').textContent='Present';
   document.body.dataset.page=page;
   document.title='Firebird · '+labels[page];
-  document.querySelector('meta[name=theme-color]').content=page==='calculator'?'#f5f7fb':'#13171e';
   displaySize();
   const control=['controller','usb','remote'].includes(page);
   nav.hidden=remote;

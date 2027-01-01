@@ -2,7 +2,7 @@
 
 [Open Calculator](https://jujharaujla.github.io/firebird-calculator/) · [Open Studio](https://jujharaujla.github.io/firebird-calculator/#studio) · [Keypad](https://jujharaujla.github.io/firebird-calculator/#controller) · [Progress and limitations](https://jujharaujla.github.io/firebird-calculator/status.html)
 
-**4.0.2** opens to Calculator. Choose **Studio** to show the same work on a larger display, present a lesson or compare two screen captures. Use **−** and **+** to change size from 60% to 180%. Click the percentage to fit the window. Each view remembers its size on this browser.
+**4.0.4** opens to Calculator. Choose **Studio** to show the same work on a larger display, present a lesson or compare two screen captures. Use **−** and **+** to change size from 60% to 180%. Click the percentage to fit the window. The two views share a light workspace and your choice of faceplate. Each view remembers its size on this browser.
 
 ## Try the calculator
 
@@ -22,7 +22,7 @@ The [complete workspace](https://jujharaujla.github.io/firebird-calculator/fireb
 
 Firebird runs an original ARM calculator program on a modified open-source [Firebird emulator](https://github.com/nspire-emus/firebird). The interface follows TI-Nspire CX II workflows. It covers a subset of the handheld's behavior. There is no bundled TI firmware, ROM, Mac application or activation data. This independent project is unaffiliated with Texas Instruments and the upstream Firebird team.
 
-This repository hosts the static release. The [workspace archive](https://jujharaujla.github.io/firebird-calculator/firebird-workspace.zip) contains the source for both views and the 100 controller scenarios. The [corresponding calculator source](https://jujharaujla.github.io/firebird-calculator/firebird-source.tar.gz) includes the modified emulator, browser bridge, ARM program and rebuild instructions. Firebird is distributed under [GPLv3](./LICENSE) without warranty. Third-party components retain their own licenses.
+The [source branch](https://github.com/jujharaujla/firebird-calculator/tree/source) contains the editable workspace, the calculator core and browser tests. The main branch serves the website. The [workspace archive](https://jujharaujla.github.io/firebird-calculator/firebird-workspace.zip) contains the source for both views and the 100 controller scenarios. The [corresponding calculator source](https://jujharaujla.github.io/firebird-calculator/firebird-source.tar.gz) includes the modified emulator, browser bridge, ARM program and rebuild instructions. Firebird is distributed under [GPLv3](./LICENSE) without warranty. Third-party components retain their own licenses.
 
 [About and terms](https://jujharaujla.github.io/firebird-calculator/about.html) · [Calculator terms](https://jujharaujla.github.io/firebird-calculator/terms.html) · [Privacy and cookies](https://jujharaujla.github.io/firebird-calculator/privacy.html) · [Source and licenses](https://jujharaujla.github.io/firebird-calculator/licenses.html)
 

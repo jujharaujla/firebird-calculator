@@ -11,7 +11,7 @@ const groups=[
 ];
 const aliases={F1:'Home',F2:'scratch',F3:'doc',F4:'menu',F5:'catalog',F6:'var',Delete:'Backspace','×':'*','÷':'/','−':'-','π':'pi'};
 const match=/^[a-z0-9 +*/().,=\-:^_!?<>%\[\]{}|°π√²×÷−·ⅈ≤≥≠▶'′″]$/i;
-export function keypad({send,feedback}) {
+export function keypad({send,feedback,dialogOpen}) {
   const $=id=>document.getElementById(id);
   const pad=$('pad'),buttons=new Map(),keys=$('keys'),tape=$('key-tape');
   let trail=[],ctrl=false,shift=false,draft=0;
@@ -27,11 +27,18 @@ export function keypad({send,feedback}) {
     tape.textContent=trail.join('  ');
     tape.scrollLeft=tape.scrollWidth;
   }
+  function blocked() {
+    if (!dialogOpen()) return false;
+    clear();
+    feedback('Finish the dialog on the calculator screen.','dialog');
+    return true;
+  }
   async function key(k,control=ctrl,upper=shift) {
     if (k==='alphabet') {
       $('alpha').hidden=!$('alpha').hidden;
       buttons.get(k).setAttribute('aria-expanded',String(!$('alpha').hidden));return;
     }
+    if (blocked()) return;
     // On the handheld, tapping Ctrl then Shift toggles the calculator's
     // shared caps state. The opposite order remains a two-key modifier.
     if (k==='Control'||(k==='Shift'&&!control)) {
@@ -81,8 +88,9 @@ export function keypad({send,feedback}) {
   });
   $('expression').onsubmit=async e=>{
     e.preventDefault();
+    if (blocked()) return;
     const original=formula.value,text=original.trim();
-    if (!text) return feedback('Type an expression first.');
+    if (!text) return feedback('Type an expression first.','input');
     const submit=e.submitter!==$('expression').querySelector('button:first-of-type');
     // Send an evaluation as one ordered command. A later message must
     // never land between insertion and Enter, even on a detached keypad.
@@ -111,5 +119,5 @@ export function keypad({send,feedback}) {
     // shortcut for a tap on the handheld Shift key.
     key(k,ctrl||e.ctrlKey,shift||(e.shiftKey && !['+','-'].includes(k)));
   });
-  return {reset};
+  return {reset,clear};
 }
