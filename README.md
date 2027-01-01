@@ -2,7 +2,7 @@
 
 [Open Calculator](https://jujharaujla.github.io/firebird-calculator/) · [Open Studio](https://jujharaujla.github.io/firebird-calculator/#studio) · [Keypad](https://jujharaujla.github.io/firebird-calculator/#controller) · [Progress and limitations](https://jujharaujla.github.io/firebird-calculator/status.html)
 
-**4.0.1** opens to Calculator. Choose **Studio** to show the same work on a larger display, present a lesson or compare two screen captures. Use **−** and **+** to change size from 60% to 180%. Click the percentage to fit the window. Each view remembers its size on this browser.
+**4.0.2** opens to Calculator. Choose **Studio** to show the same work on a larger display, present a lesson or compare two screen captures. Use **−** and **+** to change size from 60% to 180%. Click the percentage to fit the window. Each view remembers its size on this browser.
 
 ## Try the calculator
 

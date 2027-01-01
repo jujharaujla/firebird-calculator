@@ -105,7 +105,7 @@ export function keypad({send,feedback}) {
         (e.target.closest('button,a') && ['Enter',' '].includes(e.key))) return;
     const k=aliases[e.key]??e.key;
     if (['Control','Shift','Tab'].includes(k) || (!buttons.has(k)&&!match.test(k))) return;
-    if (e.ctrlKey && !['Enter','t','Escape','k','g','catalog','^','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','z','y','Backspace','=','(',')','/'].includes(k)) return;
+    if (e.ctrlKey && !['Enter','a','t','Escape','k','g','catalog','^','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','z','y','Backspace','=','(',')','/'].includes(k)) return;
     e.preventDefault();
     // Typing + on a computer often requires Shift. Reserve the calculus
     // shortcut for a tap on the handheld Shift key.
