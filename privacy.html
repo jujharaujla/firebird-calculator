@@ -28,15 +28,16 @@
     <p>Guest work is stored without a passphrase. Optional local profiles keep the profile name, a random salt, an encrypted verification record and the terms version in this browser. The app uses a key derived from your passphrase to encrypt that profile’s workspace and personal firmware. Profile names are visible in browser storage. The app does not save the passphrase itself.</p>
     <p>Use a nickname and a passphrase you do not use elsewhere. This local protection cannot protect you from a compromised device, malicious browser extensions or scripts with access to a signed-in session. Other sites sharing the same web origin can have access to browser storage. Avoid entering sensitive information or using a public computer.</p>
 
-    <h2>Optional Pyro connection</h2>
-    <p>When opened inside Pyro, the calculator accepts keys and workspace controls from the parent application on this site's origin. The separate controller window opens only when requested. It sends calculator input and receives connection status. It has no command to read your work. Close the controller window or choose Disconnect to end a pairing. Remote keys pause during dialogs. Studio can receive an image of the built-in LCD after you approve that capture on the calculator. Remove private pictures before sharing a screen.</p>
+    <h2>Studio and the optional keypad</h2>
+    <p>When opened inside the Firebird workspace, the calculator accepts keys and workspace controls from the parent application on this site's origin. The separate controller window opens only when requested. It sends calculator input and receives connection status. It has no command to read your work. Close the controller window or choose Disconnect to end a pairing. Remote keys pause during dialogs. Studio can receive an image of the built-in LCD after you approve that capture on the calculator. Remove private pictures before sharing a screen.</p>
 
     <h2>Optional cookies</h2>
     <ul>
       <li><code>fb_resume</code> lasts up to 30 days if you choose “Remember me”. It is a yes-or-no preference. The browser also keeps a local decryption key and profile reference in IndexedDB so it can reopen that profile. Anyone using this browser can then view the saved work. Signing out removes the remembered session.</li>
       <li><code>fb_view</code> lasts up to 180 days if you choose the enlarged layout. Returning to handheld view removes it.</li>
+      <li><code>fb_size</code> and <code>fb_studio_size</code> remember your chosen size in each view for up to 180 days. Choosing the default size clears that preference.</li>
     </ul>
-    <p>These first-party preferences are scoped to the site path. Browsers may include them when requesting files from the host. They contain no profile name, passphrase, calculator files or unique tracking ID. You can use the default layout and guest calculator without choosing either preference.</p>
+    <p>These first-party preferences are scoped to the site path. Browsers may include them when requesting files from the host. They contain no profile name, passphrase, calculator files or unique tracking ID. You can use the default layout and guest calculator with default preferences.</p>
 
     <p>When you open the downloaded folder directly, these optional preferences use localStorage with the same expiry periods. Browser support and the location of saved files can affect whether a downloaded copy can reopen a profile. Export work before moving the folder.</p>
 

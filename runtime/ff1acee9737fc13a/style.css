@@ -1,0 +1,46 @@
+:root {
+  color-scheme: dark;
+  --bg:#101214; --surface:#181b1e; --line:#333739; --high:#f1eee6; --muted:#a8afb0;
+  --amber:#ffb35e; --mono:"SFMono-Regular", "Menlo", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  font:15px/1.5 var(--mono); color:var(--high); background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+* {box-sizing:border-box;}
+[hidden] {display:none!important;}
+body {margin:0;min-height:100svh;display:flex;flex-direction:column;}
+a {text-decoration:none;color:inherit;}
+a:hover {color:var(--high);}
+button,input {color:inherit;font:inherit;}
+button {cursor:pointer;background:none;border:0;}
+button:disabled {opacity:.45;cursor:default;}
+button,input {touch-action:manipulation;}
+button,a { -webkit-tap-highlight-color:transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline:2px solid var(--amber);outline-offset:3px;
+}
+::selection {color:#101214;background:#ffb35e;}
+h1,h2,p,h3 {margin:0;}
+.nav, footer {
+  display:flex;align-items:center;gap:26px;padding:0 clamp(18px,4vw,74px);font-size:13px;
+  color:var(--muted);min-height:64px;border-bottom:1px solid #2c2f30;background:#121416;
+}
+.brand {display:flex;align-items:center;gap:10px;font:bold 20px/1 system-ui,sans-serif;letter-spacing:-.7px;color:var(--high);}
+.brand span {font:300 17px var(--mono);color:#64696b;margin:0 4px;}
+.brand b {font:13px var(--mono);letter-spacing:0;color:#bec1c1;}
+.session {display:flex;gap:8px;align-items:center;margin-left:auto;font-size:12px;}
+.lamp {display:inline-block;width:7px;height:7px;border-radius:50%;background:#95dfaa;box-shadow:0 0 8px #81eca44a;flex:none;}
+.offline .lamp,#pad[data-state=wait] .lamp {background:var(--amber);box-shadow:none;}
+.status-link {border-left:1px solid #343738;padding-left:26px;}
+.status-link span {color:var(--amber);}
+footer {min-height:53px;border-top:1px solid #272a2e;border-bottom:none;justify-content:space-between;font-size:12px;}
+footer nav {display:flex;gap:24px;}
+@media(max-width:660px) {
+  .nav {min-height:54px;gap:16px;padding:0 16px;font-size:12px;}
+  .nav .brand {gap:7px;font-size:18px;}
+  .status-link {padding-left:14px;}
+  .brand b,.brand span {display:none;}
+  footer {font-size:11px;min-height:57px;gap:4px;flex-direction:column;justify-content:center;}
+}
+@media(max-width:360px) {
+  .session {font-size:11px;}
+}

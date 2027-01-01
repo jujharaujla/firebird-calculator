@@ -1,7 +1,7 @@
 {
-  "name": "Firebird Calculator",
+  "name": "Firebird Calculator and Studio",
   "short_name": "Firebird",
-  "description": "A browser calculator with an ARM-powered numeric engine and local profiles.",
+  "description": "A graphing calculator with saved work and a view for presenting lessons.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -9,7 +9,15 @@
   "theme_color": "#f5f7fb",
   "background_color": "#f5f7fb",
   "icons": [
-    { "src": "./assets/app-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./assets/app-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "./handheld/assets/app-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./handheld/assets/app-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }
